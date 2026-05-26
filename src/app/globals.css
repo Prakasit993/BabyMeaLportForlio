@@ -199,26 +199,26 @@ body {
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 20px rgba(99, 102, 241, 0.2);
 }
 
-/* Custom spacious padding for Bio Card */
+/* Custom compact padding for Bio Card */
 .bio-card-padding {
-  padding: 2.5rem !important; /* 40px on mobile */
+  padding: 1.5rem !important; /* 24px on mobile */
 }
 
 @media (min-width: 640px) {
   .bio-card-padding {
-    padding: 3.5rem !important; /* 56px on tablet */
+    padding: 2rem !important; /* 32px on tablet */
   }
 }
 
 @media (min-width: 1024px) {
   .bio-card-padding {
-    padding: 4.5rem !important; /* 72px on laptop/desktop */
+    padding: 2.5rem !important; /* 40px on laptop/desktop */
   }
 }
 
 @media (min-width: 1440px) {
   .bio-card-padding {
-    padding: 5.5rem !important; /* 88px on large desktop */
+    padding: 3rem !important; /* 48px on large desktop */
   }
 }
 

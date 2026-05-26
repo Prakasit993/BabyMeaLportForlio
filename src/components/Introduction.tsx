@@ -69,12 +69,12 @@ Next.js, AI และ Automation`
         : (profile?.introduction || profile?.introduction_en || defaultIntro)
 
     return (
-        <section className="py-32 bg-[var(--bg-secondary)] relative overflow-hidden" id="introduction">
+        <section className="py-20 sm:py-24 md:py-28 bg-[var(--bg-secondary)] relative overflow-hidden" id="introduction">
             {/* Background decoration */}
             <div className="absolute top-0 right-0 w-1/3 h-full bg-gradient-to-l from-[var(--accent-primary)]/5 to-transparent skew-x-12 translate-x-1/2"></div>
 
             <div className="container relative z-10">
-                <div className="flex flex-col lg:flex-row gap-12 lg:gap-20 items-center">
+                <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-center">
                     <motion.div
                         initial={{ opacity: 0, x: -50 }}
                         whileInView={{ opacity: 1, x: 0 }}
@@ -85,7 +85,7 @@ Next.js, AI และ Automation`
                         <div className="section-label">
                             {t('about.label')}
                         </div>
-                        <h2 className="section-title text-left lg:text-left !mb-8">{t('about.title')}</h2>
+                        <h2 className="section-title text-left lg:text-left !mb-6">{t('about.title')}</h2>
                         <div className="w-20 h-1 bg-gradient-to-r from-[var(--accent-primary)] to-[var(--accent-secondary)] rounded-full mx-auto lg:ml-0 opacity-50"></div>
                     </motion.div>
 
@@ -94,7 +94,7 @@ Next.js, AI และ Automation`
                         whileInView={{ opacity: 1, x: 0 }}
                         viewport={{ once: true }}
                         transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-                        className="lg:w-2/3 flex flex-col gap-6"
+                        className="lg:w-2/3 flex flex-col gap-5"
                     >
                         {/* Bio Card */}
                         <div className="glass-card bio-card-padding relative group">
@@ -104,7 +104,7 @@ Next.js, AI และ Automation`
                                 {introduction}
                             </p>
 
-                            <div className="mt-8 md:mt-12 flex flex-wrap gap-3 sm:gap-4">
+                            <div className="mt-6 md:mt-8 flex flex-wrap gap-3 sm:gap-4">
                                 <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-xs sm:text-sm text-[var(--accent-tertiary)] hover:bg-white/10 transition-colors">
                                     <span>🎯</span> {locale === 'en' ? 'Problem Solver' : 'นักแก้ปัญหา'}
                                 </div>
@@ -118,18 +118,18 @@ Next.js, AI และ Automation`
                         </div>
 
                         {/* Interactive Personal Details Card */}
-                        <div className="glass-card p-6 sm:p-8 md:p-12 relative overflow-hidden group">
+                        <div className="glass-card p-5 sm:p-6 md:p-8 relative overflow-hidden group">
                             <div className="absolute -top-4 -right-4 w-12 h-12 bg-[var(--accent-secondary)]/15 rounded-xl blur-xl group-hover:bg-[var(--accent-secondary)]/35 transition-colors"></div>
                             
-                            <h3 className="text-base sm:text-lg md:text-xl font-extrabold mb-6 sm:mb-8 flex items-center gap-2">
+                            <h3 className="text-base sm:text-lg md:text-xl font-extrabold mb-5 sm:mb-6 flex items-center justify-center gap-2">
                                 <span>📋</span>
                                 <span className="gradient-text-flow">{locale === 'en' ? 'Personal Information' : 'ข้อมูลส่วนตัว'}</span>
                             </h3>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 md:gap-7">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 md:gap-5">
                                 {/* Public: Name */}
-                                <div className="flex flex-col gap-2 p-4 sm:p-5 md:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300">
-                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <div className="flex flex-col items-center justify-center text-center gap-1.5 p-3.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300">
+                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>👤</span> {locale === 'en' ? 'Full Name' : 'ชื่อ-นามสกุล'}
                                     </span>
                                     <span className="text-xs sm:text-sm md:text-base font-bold gradient-text-flow break-words">
@@ -138,8 +138,8 @@ Next.js, AI และ Automation`
                                 </div>
 
                                 {/* Public: Role */}
-                                <div className="flex flex-col gap-2 p-4 sm:p-5 md:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300">
-                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <div className="flex flex-col items-center justify-center text-center gap-1.5 p-3.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300">
+                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>💼</span> {locale === 'en' ? 'Occupation' : 'ตำแหน่ง'}
                                     </span>
                                     <span className="text-xs sm:text-sm md:text-base font-bold gradient-text-flow break-words">
@@ -148,76 +148,84 @@ Next.js, AI และ Automation`
                                 </div>
 
                                 {/* Secured: Age */}
-                                <div className="flex flex-col gap-2 p-4 sm:p-5 md:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
-                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <div className="flex flex-col items-center justify-center text-center gap-1.5 p-3.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
+                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>📅</span> {locale === 'en' ? 'Age' : 'อายุ'}
                                     </span>
-                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                        {age} {locale === 'en' ? 'Years' : 'ปี'}
-                                    </span>
-                                    {!isUnlocked && (
-                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                    <div className="flex items-center justify-center gap-2 max-w-full">
+                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                            {age} {locale === 'en' ? 'Years' : 'ปี'}
                                         </span>
-                                    )}
+                                        {!isUnlocked && (
+                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
+                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Secured: Phone */}
-                                <div className="flex flex-col gap-2 p-4 sm:p-5 md:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
-                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <div className="flex flex-col items-center justify-center text-center gap-1.5 p-3.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
+                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>📞</span> {locale === 'en' ? 'Phone' : 'เบอร์ติดต่อ'}
                                     </span>
-                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all sm:break-normal ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                        {isUnlocked ? (
-                                            <a href={`tel:${phoneNumber}`} className="hover:underline">{phoneNumber}</a>
-                                        ) : phoneNumber}
-                                    </span>
-                                    {!isUnlocked && (
-                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                    <div className="flex items-center justify-center gap-2 max-w-full">
+                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all sm:break-normal ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                            {isUnlocked ? (
+                                                <a href={`tel:${phoneNumber}`} className="hover:underline">{phoneNumber}</a>
+                                            ) : phoneNumber}
                                         </span>
-                                    )}
+                                        {!isUnlocked && (
+                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
+                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Secured: Email */}
-                                <div className="flex flex-col gap-2 p-4 sm:p-5 md:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
-                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <div className="flex flex-col items-center justify-center text-center gap-1.5 p-3.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
+                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>✉️</span> {locale === 'en' ? 'Email' : 'อีเมล'}
                                     </span>
-                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                        {isUnlocked ? (
-                                            <a href={`mailto:${email}`} className="hover:underline">{email}</a>
-                                        ) : email}
-                                    </span>
-                                    {!isUnlocked && (
-                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                    <div className="flex items-center justify-center gap-2 max-w-full">
+                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                            {isUnlocked ? (
+                                                <a href={`mailto:${email}`} className="hover:underline">{email}</a>
+                                            ) : email}
                                         </span>
-                                    )}
+                                        {!isUnlocked && (
+                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
+                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Secured: Line ID */}
-                                <div className="flex flex-col gap-2 p-4 sm:p-5 md:p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
-                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center gap-1.5">
+                                <div className="flex flex-col items-center justify-center text-center gap-1.5 p-3.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-[var(--accent-primary)]/30 transition-all duration-300 relative overflow-hidden">
+                                    <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>💬</span> Line ID
                                     </span>
-                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                        {isUnlocked ? (
-                                            <a 
-                                                href={lineId.startsWith('http') ? lineId : `https://line.me/ti/p/~${lineId.replace('@', '')}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="hover:underline"
-                                            >
-                                                {lineId}
-                                            </a>
-                                        ) : lineId}
-                                    </span>
-                                    {!isUnlocked && (
-                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                    <div className="flex items-center justify-center gap-2 max-w-full">
+                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                            {isUnlocked ? (
+                                                <a 
+                                                    href={lineId.startsWith('http') ? lineId : `https://line.me/ti/p/~${lineId.replace('@', '')}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="hover:underline"
+                                                >
+                                                    {lineId}
+                                                </a>
+                                            ) : lineId}
                                         </span>
-                                    )}
+                                        {!isUnlocked && (
+                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
+                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
 
