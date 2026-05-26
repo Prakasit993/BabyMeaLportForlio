@@ -152,16 +152,14 @@ Next.js, AI และ Automation`
                                     <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>📅</span> {locale === 'en' ? 'Age' : 'อายุ'}
                                     </span>
-                                    <div className="flex items-center justify-center gap-2 max-w-full">
-                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                            {age} {locale === 'en' ? 'Years' : 'ปี'}
+                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                        {age} {locale === 'en' ? 'Years' : 'ปี'}
+                                    </span>
+                                    {!isUnlocked && (
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[8px] sm:text-[9px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2 py-0.5 rounded-full select-none">
+                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
                                         </span>
-                                        {!isUnlocked && (
-                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
-                                            </span>
-                                        )}
-                                    </div>
+                                    )}
                                 </div>
 
                                 {/* Secured: Phone */}
@@ -169,18 +167,16 @@ Next.js, AI และ Automation`
                                     <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>📞</span> {locale === 'en' ? 'Phone' : 'เบอร์ติดต่อ'}
                                     </span>
-                                    <div className="flex items-center justify-center gap-2 max-w-full">
-                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all sm:break-normal ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                            {isUnlocked ? (
-                                                <a href={`tel:${phoneNumber}`} className="hover:underline">{phoneNumber}</a>
-                                            ) : phoneNumber}
+                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all sm:break-normal ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                        {isUnlocked ? (
+                                            <a href={`tel:${phoneNumber}`} className="hover:underline">{phoneNumber}</a>
+                                        ) : phoneNumber}
+                                    </span>
+                                    {!isUnlocked && (
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[8px] sm:text-[9px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2 py-0.5 rounded-full select-none">
+                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
                                         </span>
-                                        {!isUnlocked && (
-                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
-                                            </span>
-                                        )}
-                                    </div>
+                                    )}
                                 </div>
 
                                 {/* Secured: Email */}
@@ -188,18 +184,16 @@ Next.js, AI และ Automation`
                                     <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>✉️</span> {locale === 'en' ? 'Email' : 'อีเมล'}
                                     </span>
-                                    <div className="flex items-center justify-center gap-2 max-w-full">
-                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                            {isUnlocked ? (
-                                                <a href={`mailto:${email}`} className="hover:underline">{email}</a>
-                                            ) : email}
+                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                        {isUnlocked ? (
+                                            <a href={`mailto:${email}`} className="hover:underline">{email}</a>
+                                        ) : email}
+                                    </span>
+                                    {!isUnlocked && (
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[8px] sm:text-[9px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2 py-0.5 rounded-full select-none">
+                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
                                         </span>
-                                        {!isUnlocked && (
-                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
-                                            </span>
-                                        )}
-                                    </div>
+                                    )}
                                 </div>
 
                                 {/* Secured: Line ID */}
@@ -207,25 +201,23 @@ Next.js, AI และ Automation`
                                     <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
                                         <span>💬</span> Line ID
                                     </span>
-                                    <div className="flex items-center justify-center gap-2 max-w-full">
-                                        <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
-                                            {isUnlocked ? (
-                                                <a 
-                                                    href={lineId.startsWith('http') ? lineId : `https://line.me/ti/p/~${lineId.replace('@', '')}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="hover:underline"
-                                                >
-                                                    {lineId}
-                                                </a>
-                                            ) : lineId}
+                                    <span className={`text-xs sm:text-sm md:text-base font-bold transition-all duration-500 break-all ${isUnlocked ? 'gradient-text-flow filter-none' : 'text-[var(--text-primary)] blur-md select-none'}`}>
+                                        {isUnlocked ? (
+                                            <a 
+                                                href={lineId.startsWith('http') ? lineId : `https://line.me/ti/p/~${lineId.replace('@', '')}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="hover:underline"
+                                            >
+                                                {lineId}
+                                            </a>
+                                        ) : lineId}
+                                    </span>
+                                    {!isUnlocked && (
+                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[8px] sm:text-[9px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2 py-0.5 rounded-full select-none">
+                                            🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
                                         </span>
-                                        {!isUnlocked && (
-                                            <span className="text-[9px] sm:text-[10px] text-[var(--accent-primary)] font-bold tracking-wider uppercase flex items-center gap-0.5 bg-[var(--accent-primary)]/10 px-2.5 py-1 rounded-full select-none">
-                                                🔒 {locale === 'en' ? 'Hidden' : 'ซ่อน'}
-                                            </span>
-                                        )}
-                                    </div>
+                                    )}
                                 </div>
                             </div>
 
