@@ -472,7 +472,7 @@ section {
 
   /* Card improvements for mobile */
   .glass-card {
-    padding: 24px !important;
+    padding: 24px;
     border-radius: 16px;
   }
 

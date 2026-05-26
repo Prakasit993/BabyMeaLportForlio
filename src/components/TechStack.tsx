@@ -97,13 +97,13 @@ export default function TechStack({ techStack }: TechStackProps) {
                     initial="hidden"
                     whileInView="visible"
                     viewport={{ once: true }}
-                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8"
                 >
                     {displayStack.map((category) => (
                         <motion.div
                             key={category.id}
                             variants={categoryVariants}
-                            className="p-8 glass-card flex flex-col items-center text-center group h-full relative"
+                            className="p-6 sm:p-8 lg:p-10 pb-12 lg:pb-14 glass-card flex flex-col items-center text-center group h-full relative"
                         >
                             <div className="absolute inset-x-0 bottom-0 h-1 bg-[var(--accent-primary)] transform scale-x-0 group-hover:scale-x-50 transition-transform origin-center duration-500 rounded-full"></div>
 
@@ -118,7 +118,7 @@ export default function TechStack({ techStack }: TechStackProps) {
                             </div>
 
                             {/* Tech Items */}
-                            <div className="flex flex-wrap justify-center gap-2.5 mt-auto">
+                            <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 mt-auto pt-6">
                                 {category.items.map((item) => (
                                     <motion.span
                                         key={item}

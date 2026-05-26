@@ -40,9 +40,9 @@ export default function Philosophy({ profile }: PhilosophyProps) {
                     transition={{ duration: 0.6, delay: 0.2 }}
                     className="max-w-4xl mx-auto"
                 >
-                    <div className="p-12 md:p-16 bg-gradient-to-br from-[rgba(99,102,241,0.1)] to-[rgba(139,92,246,0.1)] border border-[var(--border-glass)] rounded-3xl text-center">
+                    <div className="glass-card p-8 md:p-12 bg-gradient-to-br from-[rgba(99,102,241,0.05)] to-[rgba(139,92,246,0.05)] text-center relative overflow-hidden group">
                         {/* Quote Icon */}
-                        <div className="w-20 h-20 mx-auto mb-8 flex items-center justify-center bg-[var(--bg-glass)] rounded-full text-4xl">
+                        <div className="w-16 h-16 mx-auto mb-6 flex items-center justify-center glass-card rounded-full text-3xl group-hover:-translate-y-1.5 transition-all duration-300">
                             💡
                         </div>
 
