@@ -12,9 +12,9 @@ interface IntroductionProps {
 export default function Introduction({ profile }: IntroductionProps) {
     const { locale, t } = useLanguage()
 
-    // Personal Details config constants
-    const age = 28
-    const phoneNumber = '+66 99-123-4567'
+    // Personal Details config constants (dynamically loaded from profile)
+    const age = profile?.social_links?.age || '28'
+    const phoneNumber = profile?.social_links?.phone || '+66 99-123-4567'
 
     const [isUnlocked, setIsUnlocked] = useState(false)
     const [sliderWidth, setSliderWidth] = useState(200)

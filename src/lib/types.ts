@@ -16,6 +16,8 @@ export interface Profile {
         github?: string
         linkedin?: string
         line?: string
+        phone?: string
+        age?: string
     } | null
     created_at: string
     updated_at: string

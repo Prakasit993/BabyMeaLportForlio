@@ -35,7 +35,9 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
         email: profile?.email || '',
         github: profile?.social_links?.github || '',
         linkedin: profile?.social_links?.linkedin || '',
-        line: profile?.social_links?.line || ''
+        line: profile?.social_links?.line || '',
+        phone: profile?.social_links?.phone || '',
+        age: profile?.social_links?.age || ''
     })
 
     function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
@@ -102,7 +104,9 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
                 social_links: {
                     github: formData.github,
                     linkedin: formData.linkedin,
-                    line: formData.line
+                    line: formData.line,
+                    phone: formData.phone,
+                    age: formData.age
                 }
             }
 
@@ -241,6 +245,32 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
                     className="admin-input"
                     placeholder="your.email@example.com"
                 />
+            </div>
+
+            {/* Personal Details */}
+            <div className="grid md:grid-cols-2 gap-8 p-8 bg-[var(--bg-glass)] border border-[var(--border-glass)] rounded-2xl">
+                <div className="admin-grid-item">
+                    <label className="admin-label">อายุ (Age)</label>
+                    <input
+                        type="text"
+                        name="age"
+                        value={formData.age}
+                        onChange={handleChange}
+                        className="admin-input"
+                        placeholder="28"
+                    />
+                </div>
+                <div className="admin-grid-item">
+                    <label className="admin-label">เบอร์ติดต่อ (Phone Number)</label>
+                    <input
+                        type="text"
+                        name="phone"
+                        value={formData.phone}
+                        onChange={handleChange}
+                        className="admin-input"
+                        placeholder="+66 99-123-4567"
+                    />
+                </div>
             </div>
 
             {/* Headline & Tagline */}
