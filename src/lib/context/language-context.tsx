@@ -116,12 +116,15 @@ const dictionary: Record<Locale, Record<string, string>> = {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined)
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-    const [locale, setLocaleState] = useState<Locale>('en')
+    const [locale, setLocaleState] = useState<Locale>('th')
 
     useEffect(() => {
         const savedLocale = localStorage.getItem('portfolio_locale') as Locale
         if (savedLocale && (savedLocale === 'th' || savedLocale === 'en')) {
             setLocaleState(savedLocale)
+        } else {
+            setLocaleState('th')
+            localStorage.setItem('portfolio_locale', 'th')
         }
     }, [])
 
