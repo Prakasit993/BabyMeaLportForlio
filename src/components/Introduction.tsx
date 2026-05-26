@@ -97,7 +97,7 @@ Next.js, AI และ Automation`
                         className="lg:w-2/3 flex flex-col gap-6"
                     >
                         {/* Bio Card */}
-                        <div className="glass-card p-6 sm:p-8 md:p-12 relative group">
+                        <div className="glass-card p-10 sm:p-14 md:p-16 lg:p-20 relative group">
                             <div className="absolute -top-4 -left-4 w-12 h-12 bg-[var(--accent-primary)]/20 rounded-xl blur-xl group-hover:bg-[var(--accent-primary)]/40 transition-colors"></div>
 
                             <p className="text-base sm:text-lg md:text-xl leading-relaxed sm:leading-loose md:leading-loose text-[var(--text-secondary)] font-normal text-balance">
