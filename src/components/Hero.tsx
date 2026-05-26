@@ -58,6 +58,48 @@ export default function Hero({ profile }: HeroProps) {
         return () => window.removeEventListener('mousemove', handleMouseMove)
     }, [mouseX, mouseY])
 
+    // Avatar interactive states and motion values
+    const [isHovered, setIsHovered] = useState(false)
+    const avatarRef = useRef<HTMLDivElement>(null)
+    const avatarX = useMotionValue(0)
+    const avatarY = useMotionValue(0)
+    const scaleValue = useMotionValue(1)
+    const glowScaleValue = useMotionValue(1)
+    const glowOpacityValue = useMotionValue(0.25)
+
+    const rotateX = useSpring(avatarY, { stiffness: 150, damping: 15 })
+    const rotateY = useSpring(avatarX, { stiffness: 150, damping: 15 })
+    const avatarScale = useSpring(scaleValue, { stiffness: 150, damping: 15 })
+    const glowScale = useSpring(glowScaleValue, { stiffness: 150, damping: 15 })
+    const glowOpacity = useSpring(glowOpacityValue, { stiffness: 150, damping: 15 })
+
+    const handleMouseMoveAvatar = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (!avatarRef.current) return
+        const rect = avatarRef.current.getBoundingClientRect()
+        const width = rect.width
+        const height = rect.height
+        const posX = (e.clientX - rect.left) / width - 0.5
+        const posY = (e.clientY - rect.top) / height - 0.5
+        avatarX.set(posX * 24)
+        avatarY.set(-posY * 24)
+    }
+
+    const handleMouseEnterAvatar = () => {
+        setIsHovered(true)
+        scaleValue.set(1.08)
+        glowScaleValue.set(1.2)
+        glowOpacityValue.set(0.6)
+    }
+
+    const handleMouseLeaveAvatar = () => {
+        setIsHovered(false)
+        scaleValue.set(1)
+        avatarX.set(0)
+        avatarY.set(0)
+        glowScaleValue.set(1)
+        glowOpacityValue.set(0.25)
+    }
+
     return (
         <motion.section
             id="home"
@@ -75,6 +117,7 @@ export default function Hero({ profile }: HeroProps) {
                 {/* Avatar with float animation */}
                 {profile?.avatar_url && (
                     <motion.div
+                        ref={avatarRef}
                         initial={{ opacity: 0, scale: 0.5, rotate: -10 }}
                         animate={{ opacity: 1, scale: 1, rotate: 0 }}
                         transition={{
@@ -83,27 +126,100 @@ export default function Hero({ profile }: HeroProps) {
                             damping: 20,
                             delay: 0.2
                         }}
-                        className="mb-6 md:mb-8 relative avatar-float"
+                        style={{
+                            rotateX,
+                            rotateY,
+                            scale: avatarScale,
+                            transformStyle: "preserve-3d"
+                        }}
+                        onMouseMove={handleMouseMoveAvatar}
+                        onMouseEnter={handleMouseEnterAvatar}
+                        onMouseLeave={handleMouseLeaveAvatar}
+                        className="mb-8 md:mb-10 relative cursor-pointer select-none avatar-float"
                     >
-                        <div className="relative w-24 h-24 md:w-32 md:h-32 rounded-full overflow-hidden border-4 border-[var(--accent-primary)] shadow-2xl p-1 bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)]">
-                            <div className="w-full h-full rounded-full overflow-hidden bg-[var(--bg-primary)] p-0.5">
+                        {/* Spinning outer ring 1 (clockwise) */}
+                        <motion.div
+                            className="absolute -inset-2 rounded-full bg-gradient-to-r from-[var(--accent-primary)] via-[var(--accent-secondary)] to-[var(--accent-tertiary)] opacity-70 blur-[1px]"
+                            animate={{ rotate: 360 }}
+                            transition={{ repeat: Infinity, duration: 8, ease: "linear" }}
+                            style={{ transformStyle: "preserve-3d", transform: "translateZ(-5px)" }}
+                        />
+
+                        {/* Spinning outer ring 2 (counter-clockwise, different gradient, slightly delayed) */}
+                        <motion.div
+                            className="absolute -inset-2 rounded-full bg-gradient-to-l from-[var(--accent-tertiary)] via-[var(--accent-secondary)] to-[var(--accent-primary)] opacity-40 blur-[4px]"
+                            animate={{ rotate: -360 }}
+                            transition={{ repeat: Infinity, duration: 12, ease: "linear" }}
+                            style={{ transformStyle: "preserve-3d", transform: "translateZ(-8px)" }}
+                        />
+
+                        {/* Main Avatar Container */}
+                        <div 
+                            className="relative w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 rounded-full p-1.5 bg-gradient-to-br from-[var(--accent-primary)] via-[var(--accent-secondary)] to-[var(--accent-tertiary)] shadow-2xl"
+                            style={{ transformStyle: "preserve-3d", transform: "translateZ(10px)" }}
+                        >
+                            <div className="w-full h-full rounded-full overflow-hidden bg-[var(--bg-primary)] p-1 select-none pointer-events-none" onContextMenu={(e) => e.preventDefault()}>
                                 <Image
                                     src={profile.avatar_url}
                                     alt={profile.full_name || 'Profile'}
                                     fill
-                                    className="object-cover rounded-full"
+                                    className="object-cover rounded-full select-none pointer-events-none"
                                     priority
+                                    draggable={false}
+                                    onContextMenu={(e) => e.preventDefault()}
+                                    style={{ WebkitTouchCallout: 'none' }}
                                 />
                             </div>
                         </div>
+
+                        {/* Interactive floating particles (rendered on hover) */}
+                        <div className="absolute inset-0 pointer-events-none" style={{ transformStyle: "preserve-3d", transform: "translateZ(5px)" }}>
+                            {/* Particle 1 */}
+                            <motion.div
+                                className="absolute w-3 h-3 rounded-full bg-[var(--accent-primary)] blur-[1px]"
+                                style={{ top: "10%", left: "10%" }}
+                                animate={isHovered ? { x: -20, y: -20, scale: [0, 1.2, 0], opacity: [0, 0.8, 0] } : { x: 0, y: 0, scale: 0, opacity: 0 }}
+                                transition={{ repeat: Infinity, duration: 2, ease: "easeOut" }}
+                            />
+                            {/* Particle 2 */}
+                            <motion.div
+                                className="absolute w-2.5 h-2.5 rounded-full bg-[var(--accent-secondary)] blur-[1px]"
+                                style={{ top: "15%", right: "10%" }}
+                                animate={isHovered ? { x: 25, y: -20, scale: [0, 1.2, 0], opacity: [0, 0.8, 0] } : { x: 0, y: 0, scale: 0, opacity: 0 }}
+                                transition={{ repeat: Infinity, duration: 2.5, ease: "easeOut", delay: 0.3 }}
+                            />
+                            {/* Particle 3 */}
+                            <motion.div
+                                className="absolute w-3 h-3 rounded-full bg-[var(--accent-tertiary)] blur-[1px]"
+                                style={{ bottom: "10%", left: "15%" }}
+                                animate={isHovered ? { x: -25, y: 25, scale: [0, 1.2, 0], opacity: [0, 0.8, 0] } : { x: 0, y: 0, scale: 0, opacity: 0 }}
+                                transition={{ repeat: Infinity, duration: 2.2, ease: "easeOut", delay: 0.5 }}
+                            />
+                            {/* Particle 4 */}
+                            <motion.div
+                                className="absolute w-2 h-2 rounded-full bg-white blur-[0.5px]"
+                                style={{ bottom: "15%", right: "15%" }}
+                                animate={isHovered ? { x: 20, y: 20, scale: [0, 1.5, 0], opacity: [0, 0.9, 0] } : { x: 0, y: 0, scale: 0, opacity: 0 }}
+                                transition={{ repeat: Infinity, duration: 1.8, ease: "easeOut", delay: 0.1 }}
+                            />
+                        </div>
+
                         {/* Floating decoration orb behind avatar */}
-                        <div className="absolute -inset-4 bg-[var(--accent-primary)]/20 blur-3xl -z-10 animate-pulse"></div>
+                        <motion.div 
+                            className="absolute -inset-8 bg-gradient-to-br from-[var(--accent-primary)] to-[var(--accent-secondary)] blur-3xl -z-10 rounded-full"
+                            style={{
+                                scale: glowScale,
+                                opacity: glowOpacity,
+                                transformStyle: "preserve-3d", 
+                                transform: "translateZ(-15px)"
+                            }}
+                        />
                     </motion.div>
                 )}
 
                 {/* Title with Typewriter */}
                 <div className="min-h-[180px] sm:min-h-[220px] md:min-h-[300px] mb-3 md:mb-4 w-full max-w-[1100px]">
-                    <h1 className="text-[clamp(2.2rem,8vw,6rem)] font-extrabold gradient-text leading-[1.02] tracking-tight px-1 sm:px-4 antialiased text-balance">
+                    <h1 className="text-[clamp(2.2rem,8vw,6rem)] font-extrabold gradient-text-flow leading-[1.02] tracking-tight px-1 sm:px-4 antialiased text-balance">
                         {displayText}
                         <span className="animate-pulse border-r-4 border-[var(--accent-primary)] opacity-50 align-middle ml-1">&nbsp;</span>
                     </h1>
@@ -114,7 +230,7 @@ export default function Hero({ profile }: HeroProps) {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ duration: 1, delay: 0.8 }}
-                    className="text-base sm:text-xl md:text-2xl text-[var(--text-secondary)] mb-4 md:mb-5 font-light tracking-tight"
+                    className="text-base sm:text-xl md:text-2xl gradient-text-flow mb-4 md:mb-5 font-bold tracking-tight"
                 >
                     {profile?.full_name || 'Business Solution Architect'}
                 </motion.p>

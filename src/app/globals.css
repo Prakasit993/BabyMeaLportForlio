@@ -161,6 +161,27 @@ body {
   background-clip: text;
 }
 
+/* Flowing/Running Gradient Text */
+.gradient-text-flow {
+  background: linear-gradient(to right, #6366f1, #8b5cf6, #06b6d4, #8b5cf6, #6366f1);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: textShine 4s linear infinite;
+  display: inline-block;
+}
+
+@keyframes textShine {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+
 /* Glassmorphism Card */
 .glass-card {
   background: var(--bg-card);
