@@ -261,9 +261,9 @@ Next.js, AI และ Automation`
                                 <motion.div 
                                     initial={{ opacity: 0, scale: 0.95 }}
                                     animate={{ opacity: 1, scale: 1 }}
-                                    className="mt-8 p-3 rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center gap-2 text-green-400 text-sm font-semibold shadow-inner shadow-green-500/5"
+                                    className="mt-6 sm:mt-8 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center gap-2 text-emerald-400 text-xs sm:text-sm font-bold shadow-inner shadow-emerald-500/5 w-full mx-auto"
                                 >
-                                    <span>🔓</span> {locale === 'en' ? 'Contact details unlocked successfully' : 'ปลดล็อกข้อมูลติดต่อเรียบร้อยแล้ว'}
+                                    <span className="text-sm sm:text-base">🔓</span> {locale === 'en' ? 'Contact details unlocked successfully' : 'ปลดล็อกข้อมูลติดต่อเรียบร้อยแล้ว'}
                                 </motion.div>
                             )}
                         </div>

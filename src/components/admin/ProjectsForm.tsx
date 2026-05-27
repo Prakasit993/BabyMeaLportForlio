@@ -1,29 +1,80 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { logAudit } from '@/lib/audit'
-import type { Project } from '@/lib/types'
+import type { Project, TechStack } from '@/lib/types'
+import { PROJECT_CATEGORY_OPTIONS, getProjectCategoryMeta, isProjectCategory, resolveProjectCategory } from '@/lib/project-categories'
 
 import { useLanguage } from '@/lib/context/language-context'
 
 interface ProjectsFormProps {
     projects: Project[]
+    techStack: TechStack[]
     userEmail: string
 }
 
-export default function ProjectsForm({ projects: initialProjects, userEmail }: ProjectsFormProps) {
+export default function ProjectsForm({ projects: initialProjects, techStack, userEmail }: ProjectsFormProps) {
     const { t, locale } = useLanguage()
-    const [projects, setProjects] = useState<Partial<Project>[]>(
-        initialProjects.length > 0 ? initialProjects : [
-            { title: '', title_en: '', subtitle: '', subtitle_en: '', description: '', description_en: '', icon: '🚀', tags: [], link_url: '', sort_order: 1 }
-        ]
+    const [projects, setProjects] = useState<Partial<Project>[]>(() =>
+        initialProjects.length > 0
+            ? initialProjects.map(project => ({
+                ...project,
+                category: resolveProjectCategory(project),
+                linked_tech_items: project.linked_tech_items || [],
+            }))
+            : [
+                {
+                    title: '',
+                    title_en: '',
+                    category: 'web_app',
+                    linked_tech_items: [],
+                    subtitle: '',
+                    subtitle_en: '',
+                    description: '',
+                    description_en: '',
+                    icon: '🚀',
+                    tags: [],
+                    link_url: '',
+                    sort_order: 1,
+                }
+            ]
     )
     const [loading, setLoading] = useState(false)
     const [message, setMessage] = useState('')
     const [expandedProjects, setExpandedProjects] = useState<Record<number, boolean>>({ 0: true })
+    const [showMigrationNotice, setShowMigrationNotice] = useState(false)
     const router = useRouter()
+    const groupedTechItems = techStack.filter(group => group.items.length > 0)
+
+    useEffect(() => {
+        if (!showMigrationNotice) return
+
+        const handleDismiss = () => setShowMigrationNotice(false)
+        const timeoutId = window.setTimeout(handleDismiss, 5000)
+
+        window.addEventListener('pointerdown', handleDismiss)
+
+        return () => {
+            window.clearTimeout(timeoutId)
+            window.removeEventListener('pointerdown', handleDismiss)
+        }
+    }, [showMigrationNotice])
+
+    function maybeShowProblemNotice(errorMessage: string) {
+        const normalized = errorMessage.toLowerCase()
+        const shouldShowMigrationHelp =
+            normalized.includes('schema cache') ||
+            normalized.includes('could not find the') ||
+            normalized.includes('does not exist') ||
+            normalized.includes('linked_tech_items') ||
+            normalized.includes('portfolio_projects')
+
+        if (shouldShowMigrationHelp) {
+            setShowMigrationNotice(true)
+        }
+    }
 
     function handleChange(index: number, field: string, value: string | string[]) {
         setProjects(prev => {
@@ -38,10 +89,32 @@ export default function ProjectsForm({ projects: initialProjects, userEmail }: P
         handleChange(index, 'tags', tags)
     }
 
+    function handleLinkedTechToggle(index: number, item: string) {
+        const currentItems = projects[index].linked_tech_items || []
+        const nextItems = currentItems.includes(item)
+            ? currentItems.filter(currentItem => currentItem !== item)
+            : [...currentItems, item]
+
+        handleChange(index, 'linked_tech_items', nextItems)
+    }
+
     function addProject() {
         setProjects(prev => [
             ...prev,
-            { title: '', title_en: '', subtitle: '', subtitle_en: '', description: '', description_en: '', icon: '📦', tags: [], link_url: '', sort_order: prev.length + 1 }
+            {
+                title: '',
+                title_en: '',
+                category: 'web_app',
+                linked_tech_items: [],
+                subtitle: '',
+                subtitle_en: '',
+                description: '',
+                description_en: '',
+                icon: '📦',
+                tags: [],
+                link_url: '',
+                sort_order: prev.length + 1,
+            }
         ])
     }
 
@@ -116,6 +189,11 @@ Measurable Impact: 1)  2)  3)`
                     ? `Project #${row}: Maximum 6 tags allowed.`
                     : `โปรเจกต์ #${row}: ใส่แท็กได้สูงสุด 6 รายการ`
             }
+            if (!isProjectCategory(p.category || '')) {
+                return locale === 'en'
+                    ? `Project #${row}: Select a valid category.`
+                    : `โปรเจกต์ #${row}: กรุณาเลือกหมวดโปรเจกต์ให้ถูกต้อง`
+            }
             if (p.link_url && p.link_url.trim() && !isValidHttpUrl(p.link_url.trim())) {
                 return locale === 'en'
                     ? `Project #${row}: Link URL must start with http:// or https://`
@@ -151,6 +229,7 @@ Measurable Impact: 1)  2)  3)`
         } catch (error: any) {
             console.error(error)
             setMessage(t('admin.error'))
+            maybeShowProblemNotice(error?.message || '')
         } finally {
             setLoading(false)
         }
@@ -170,6 +249,7 @@ Measurable Impact: 1)  2)  3)`
                 id: p.id,
                 title: p.title || '',
                 title_en: p.title_en || '',
+                category: resolveProjectCategory(p),
                 subtitle: p.subtitle || '',
                 subtitle_en: p.subtitle_en || '',
                 description: p.description || '',
@@ -177,6 +257,7 @@ Measurable Impact: 1)  2)  3)`
                 icon: p.icon || '📦',
                 image_url: p.image_url || null,
                 video_url: p.video_url || null,
+                linked_tech_items: Array.from(new Set(p.linked_tech_items || [])),
                 tags: p.tags || [],
                 link_url: p.link_url || null,
                 sort_order: index + 1
@@ -236,6 +317,7 @@ Measurable Impact: 1)  2)  3)`
         } catch (error: any) {
             console.error(error)
             setMessage(`${t('admin.error')}: ${error.message || ''}`)
+            maybeShowProblemNotice(error?.message || '')
         } finally {
             setLoading(false)
         }
@@ -243,6 +325,39 @@ Measurable Impact: 1)  2)  3)`
 
     return (
         <form onSubmit={handleSubmit} className="space-y-8">
+            {showMigrationNotice && (
+                <div className="fixed inset-0 z-[110] pointer-events-none">
+                    <div className="absolute inset-0 bg-black/10 backdrop-blur-[1px]"></div>
+                    <div className="absolute top-6 left-1/2 -translate-x-1/2 w-[min(92vw,760px)] pointer-events-none">
+                        <div className="rounded-3xl border border-sky-400/25 bg-[rgba(10,20,45,0.88)] backdrop-blur-xl shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
+                            <div className="h-1 bg-gradient-to-r from-sky-400/0 via-sky-400/90 to-cyan-300/0"></div>
+                            <div className="px-5 py-4 sm:px-6 sm:py-5">
+                                <div className="flex items-start gap-3">
+                                    <div className="w-10 h-10 rounded-2xl bg-sky-400/10 border border-sky-300/20 flex items-center justify-center text-lg text-sky-200 shrink-0">
+                                        i
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-sm sm:text-base font-bold text-white">
+                                            {locale === 'en' ? 'Database setup issue detected' : 'ตรวจพบปัญหาการตั้งค่าฐานข้อมูล'}
+                                        </p>
+                                        <p className="mt-1 text-xs sm:text-sm leading-relaxed text-sky-100/90">
+                                            {locale === 'en'
+                                                ? 'A project save error suggests the new database fields are not ready yet. Run `portfolio_projects_add_category.sql` and `portfolio_projects_add_linked_tech_items.sql` once in Supabase SQL Editor.'
+                                                : 'การบันทึกโปรเจกต์มีปัญหา ซึ่งมักเกิดจากฐานข้อมูลยังไม่ได้เพิ่ม field ใหม่ ให้รัน `portfolio_projects_add_category.sql` และ `portfolio_projects_add_linked_tech_items.sql` ใน Supabase SQL Editor อย่างละ 1 ครั้ง'}
+                                        </p>
+                                        <p className="mt-2 text-[11px] sm:text-xs text-sky-200/80">
+                                            {locale === 'en'
+                                                ? 'This popup will fade in 5 seconds, or click anywhere to dismiss.'
+                                                : 'popup นี้จะหายอัตโนมัติใน 5 วินาที หรือคลิกตรงไหนก็ได้เพื่อปิด'}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold">{t('admin.projects.title')}</h2>
                 <button
@@ -279,7 +394,13 @@ Measurable Impact: 1)  2)  3)`
                             </button>
 
                             <div className="text-xs text-[var(--text-muted)] truncate max-w-[55%] lg:max-w-[65%]">
-                                {(locale === 'en' ? (project.title_en || project.title) : (project.title || project.title_en)) || (locale === 'en' ? 'Untitled Project' : 'ยังไม่มีชื่อโปรเจกต์')}
+                                <div className="font-semibold truncate">
+                                    {(locale === 'en' ? (project.title_en || project.title) : (project.title || project.title_en)) || (locale === 'en' ? 'Untitled Project' : 'ยังไม่มีชื่อโปรเจกต์')}
+                                </div>
+                                <div className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] tracking-[0.18em] uppercase">
+                                    <span>{getProjectCategoryMeta(resolveProjectCategory(project), locale).icon}</span>
+                                    <span>{getProjectCategoryMeta(resolveProjectCategory(project), locale).label}</span>
+                                </div>
                             </div>
 
                             {projects.length > 1 && (
@@ -364,7 +485,27 @@ Measurable Impact: 1)  2)  3)`
                                     placeholder="🚀"
                                 />
                             </div>
-                            <div className="md:col-span-2 admin-grid-item">
+                            <div className="admin-grid-item">
+                                <label className="admin-label">{locale === 'en' ? 'Project Category' : 'หมวดโปรเจกต์'}</label>
+                                <select
+                                    value={project.category || resolveProjectCategory(project)}
+                                    onChange={(e) => handleChange(index, 'category', e.target.value)}
+                                    className="admin-input"
+                                >
+                                    {PROJECT_CATEGORY_OPTIONS.map((category) => {
+                                        const meta = getProjectCategoryMeta(category, locale)
+                                        return (
+                                            <option key={category} value={category}>
+                                                {meta.icon} {meta.label}
+                                            </option>
+                                        )
+                                    })}
+                                </select>
+                                <p className="text-[11px] text-[var(--text-muted)] mt-2">
+                                    {getProjectCategoryMeta(resolveProjectCategory(project), locale).capability}
+                                </p>
+                            </div>
+                            <div className="admin-grid-item">
                                 <label className="admin-label">Link URL / View Details</label>
                                 <input
                                     type="url"
@@ -487,6 +628,57 @@ Measurable Impact: 1)  2)  3)`
                                     ? 'Tip: keep 3-6 focused tags so users scan your project faster.'
                                     : 'แนะนำ 3-6 แท็กที่ตรงประเด็น เพื่อให้คนดูสแกนเข้าใจเร็ว'}
                             </p>
+                            </div>
+
+                            <div className="pt-8 border-t border-white/5 admin-grid-item">
+                            <div className="flex items-center justify-between gap-3 mb-4">
+                                <label className="admin-label !mb-0">
+                                    {locale === 'en' ? 'Linked Tech Items' : 'Tech ที่เชื่อมกับโปรเจกต์'}
+                                </label>
+                                <span className="text-[11px] text-[var(--text-muted)]">
+                                    {locale === 'en'
+                                        ? `${(project.linked_tech_items || []).length} selected`
+                                        : `เลือกแล้ว ${(project.linked_tech_items || []).length} รายการ`}
+                                </span>
+                            </div>
+
+                            {groupedTechItems.length === 0 ? (
+                                <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[var(--text-muted)]">
+                                    {locale === 'en'
+                                        ? 'Add Tech Stack items first, then you can link them to projects here.'
+                                        : 'เพิ่มรายการใน Tech Stack ก่อน แล้วจึงค่อยเชื่อมกับโปรเจกต์ในส่วนนี้'}
+                                </div>
+                            ) : (
+                                <div className="space-y-5">
+                                    {groupedTechItems.map((group) => (
+                                        <div key={group.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                                            <div className="flex items-center gap-2 mb-3 text-sm font-semibold text-[var(--text-primary)]">
+                                                <span>{group.icon}</span>
+                                                <span>{locale === 'en' ? (group.category_en || group.category) : (group.category || group.category_en)}</span>
+                                            </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                {group.items.map((item) => {
+                                                    const isSelected = (project.linked_tech_items || []).includes(item)
+                                                    return (
+                                                        <button
+                                                            key={`${group.id}-${item}`}
+                                                            type="button"
+                                                            onClick={() => handleLinkedTechToggle(index, item)}
+                                                            className={`min-h-10 px-3 py-2 rounded-xl border text-xs font-semibold transition-all ${
+                                                                isSelected
+                                                                    ? 'bg-[var(--accent-primary)]/15 border-[var(--accent-primary)]/40 text-white shadow-[0_0_18px_rgba(99,102,241,0.16)]'
+                                                                    : 'bg-white/5 border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-[var(--accent-primary)]/30'
+                                                            }`}
+                                                        >
+                                                            {item}
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                             </div>
                         </div>
                     </div>

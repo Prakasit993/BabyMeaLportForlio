@@ -16,12 +16,16 @@ export default function Hero({ profile }: HeroProps) {
 
     // Choose correct content based on locale with robust fallback
     const headline = locale === 'en'
-        ? (profile?.headline_en || profile?.headline || 'System Engineer / Automation Engineer')
-        : (profile?.headline || profile?.headline_en || 'System Engineer / Automation Engineer')
+        ? (profile?.headline_en || profile?.headline || 'Building Web Apps, Dashboards, and AI Automation')
+        : (profile?.headline || profile?.headline_en || 'พัฒนา Web App, Dashboard และ AI Automation ให้ธุรกิจ')
 
     const tagline = locale === 'en'
-        ? (profile?.tagline_en || profile?.tagline || 'Bridging Complex Business Logic with Scalable AI Automation')
-        : (profile?.tagline || profile?.tagline_en || 'Bridging Complex Business Logic with Scalable AI Automation')
+        ? (profile?.tagline_en || profile?.tagline || 'From customer-facing products to internal tooling, I turn messy workflows into systems teams can manage and scale.')
+        : (profile?.tagline || profile?.tagline_en || 'ตั้งแต่เว็บที่ลูกค้าใช้งาน ไปจนถึงเครื่องมือภายในองค์กร ผมเปลี่ยน workflow ที่ซับซ้อนให้เป็นระบบที่ทีมใช้งานและขยายต่อได้')
+
+    const capabilityPills = locale === 'en'
+        ? ['Web Applications', 'Realtime Dashboards', 'AI Agents', 'Automation Systems']
+        : ['เว็บแอปพลิเคชัน', 'แดชบอร์ดเรียลไทม์', 'AI Agent', 'ระบบอัตโนมัติ']
 
     const containerRef = useRef<HTMLDivElement>(null)
 
@@ -247,6 +251,24 @@ export default function Hero({ profile }: HeroProps) {
                         <p className="text-sm sm:text-base md:text-lg text-[var(--accent-tertiary)] leading-relaxed font-medium">
                             &quot;{tagline}&quot;
                         </p>
+                    </div>
+                </motion.div>
+
+                <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.8, delay: 1.3 }}
+                    className="w-full max-w-4xl mx-auto px-1 sm:px-4 mb-8 md:mb-10"
+                >
+                    <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3">
+                        {capabilityPills.map((pill) => (
+                            <span
+                                key={pill}
+                                className="px-3.5 py-2 rounded-full bg-white/5 border border-white/10 text-[10px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[var(--text-secondary)]"
+                            >
+                                {pill}
+                            </span>
+                        ))}
                     </div>
                 </motion.div>
 

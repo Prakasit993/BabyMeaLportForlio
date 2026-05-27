@@ -26,7 +26,7 @@ const dictionary: Record<Locale, Record<string, string>> = {
         'portfolio.title': 'ผลงานที่โดดเด่น',
         'portfolio.description': 'ผลงานที่พิสูจน์การทำงานแบบ End-to-End ตั้งแต่การออกแบบโครงสร้างไปจนถึงการพัฒนา AI Solution',
         'portfolio.view_details': 'คลิกเข้าชมผลงาน',
-        'tech.title': 'อาวุธที่ใช้สร้างสรรค์',
+        'tech.title': 'เครื่องมือที่ใช้งาน',
         'footer.rights': 'สงวนลิขสิทธิ์',
         'footer.built_with': 'สร้างด้วย ❤️ และเทคโนโลยีที่ทันสมัย',
         'footer.contact': 'ช่องทางการติดต่อ',

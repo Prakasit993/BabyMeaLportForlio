@@ -23,10 +23,14 @@ export interface Profile {
     updated_at: string
 }
 
+export type ProjectCategory = 'web_app' | 'dashboard' | 'ai_agent' | 'automation'
+
 export interface Project {
     id: string
     title: string
     title_en?: string
+    category?: ProjectCategory | null
+    linked_tech_items?: string[] | null
     subtitle: string
     subtitle_en?: string
     description: string

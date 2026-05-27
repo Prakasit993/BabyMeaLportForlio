@@ -1,8 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import Hero from '@/components/Hero'
 import Introduction from '@/components/Introduction'
-import Portfolio from '@/components/Portfolio'
-import Philosophy from '@/components/Philosophy'
+import PortfolioHybrid from '@/components/PortfolioHybrid'
 import TechStack from '@/components/TechStack'
 import Footer from '@/components/Footer'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
@@ -82,9 +81,8 @@ export default async function HomePage() {
       <Hero profile={profile} />
       <ImpactCounters />
       <Introduction profile={profile} />
-      <Portfolio projects={projects} />
-      <Philosophy profile={profile} />
-      <TechStack techStack={techStack} />
+      <PortfolioHybrid projects={projects} />
+      <TechStack techStack={techStack} projects={projects} />
       <Footer profile={profile} />
     </main>
   )

@@ -210,7 +210,7 @@ export default function AdminDashboard({ user, profile, projects, techStack }: A
                             className="admin-card"
                         >
                             {activeTab === 'profile' && <ProfileForm profile={profile} userEmail={user.email} />}
-                            {activeTab === 'projects' && <ProjectsForm projects={projects} userEmail={user.email} />}
+                            {activeTab === 'projects' && <ProjectsForm projects={projects} techStack={techStack} userEmail={user.email} />}
                             {activeTab === 'techstack' && <TechStackForm techStack={techStack} userEmail={user.email} />}
                             {activeTab === 'security' && <PasskeySettings />}
                             {activeTab === 'activity' && <AuditLog />}

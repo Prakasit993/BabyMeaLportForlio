@@ -40,16 +40,15 @@ export default function Philosophy({ profile }: PhilosophyProps) {
                     transition={{ duration: 0.6, delay: 0.2 }}
                     className="max-w-4xl mx-auto"
                 >
-                    <div className="glass-card p-8 md:p-12 bg-gradient-to-br from-[rgba(99,102,241,0.05)] to-[rgba(139,92,246,0.05)] text-center relative overflow-hidden group">
-                        {/* Quote Icon */}
-                        <div className="w-16 h-16 mx-auto mb-6 flex items-center justify-center glass-card rounded-full text-3xl group-hover:-translate-y-1.5 transition-all duration-300">
-                            💡
+                    <div className="glass-card p-8 md:p-12 bg-gradient-to-br from-[rgba(99,102,241,0.05)] to-[rgba(139,92,246,0.05)] relative overflow-hidden group flex items-center justify-center">
+                        <div className="flex flex-col items-center justify-center text-center gap-5 md:gap-6 w-full">
+                            <div className="w-16 h-16 shrink-0 flex items-center justify-center glass-card rounded-2xl text-3xl group-hover:-translate-y-1.5 transition-all duration-300">
+                                💡
+                            </div>
+                            <p className="text-base md:text-lg leading-relaxed text-[var(--text-secondary)] max-w-3xl">
+                                {philosophy}
+                            </p>
                         </div>
-
-                        {/* Philosophy Text */}
-                        <p className="text-base md:text-lg leading-loose text-[var(--text-secondary)]">
-                            {philosophy}
-                        </p>
                     </div>
                 </motion.div>
             </div>
