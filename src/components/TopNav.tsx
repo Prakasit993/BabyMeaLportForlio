@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLanguage } from '@/lib/context/language-context'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
+import BrandLogo from '@/components/BrandLogo'
 import { CloseIcon, MenuIcon } from '@/components/Icons'
 
 const SECTION_IDS = [
@@ -96,6 +97,16 @@ export default function TopNav() {
                                 : 'bg-[#0b0e22]/60 border-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.28)]'
                         }`}
                     >
+                        <a
+                            href="#home"
+                            aria-label={locale === 'en' ? 'Prakasit Home' : 'ประกาศิต หน้าแรก'}
+                            className="inline-flex items-center justify-center rounded-full p-0.5 hover:scale-105 transition-transform"
+                        >
+                            <BrandLogo className="w-7 h-7" />
+                        </a>
+
+                        <span className="h-5 w-px bg-white/10 mx-1" aria-hidden="true" />
+
                         <div className="flex items-center gap-1">
                             {links.map((link) => {
                                 const isActive = activeSection === link.id
@@ -138,10 +149,10 @@ export default function TopNav() {
                     >
                         <a
                             href="#home"
-                            className="inline-flex items-center gap-2 px-2 py-1 text-sm font-bold text-white"
+                            className="inline-flex items-center gap-2.5 px-1.5 py-1 text-sm font-bold text-white"
                         >
-                            <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" aria-hidden="true" />
-                            <span>{t('nav.portfolio')}</span>
+                            <BrandLogo className="w-7 h-7 shrink-0" />
+                            <span>{locale === 'en' ? 'Prakasit' : 'ประกาศิต'}</span>
                         </a>
 
                         <div className="flex items-center gap-2">

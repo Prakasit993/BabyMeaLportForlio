@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLanguage } from '@/lib/context/language-context'
 import { formatLineUrl, getLocalizedText } from '@/lib/format'
+import BrandLogo from '@/components/BrandLogo'
 import {
     ArrowUpIcon,
     ArrowUpRightIcon,
@@ -75,9 +76,12 @@ export default function Footer({ profile }: FooterProps) {
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-10 mb-12">
                     {/* Brand & Tagline */}
                     <div className="md:col-span-5 flex flex-col gap-3">
-                        <h3 className="text-2xl font-extrabold gradient-text w-fit">
-                            {displayName}
-                        </h3>
+                        <div className="flex items-center gap-3">
+                            <BrandLogo className="w-9 h-9 shrink-0" />
+                            <h3 className="text-2xl font-extrabold gradient-text w-fit">
+                                {displayName}
+                            </h3>
+                        </div>
                         <p className="text-[var(--text-secondary)] text-sm leading-relaxed max-w-md">
                             {displayTagline}
                         </p>

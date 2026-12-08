@@ -31,30 +31,33 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "System Engineer / Automation Engineer | Business Solution Architect",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://mybabymeal.com"),
+  title: "Prakasit Kangthin | IT Operations, Web & Marketing Data",
   description:
-    "Portfolio ของ System Engineer / Automation Engineer | Business Solution Architect - ผู้เชี่ยวชาญด้าน Next.js, AI และ Automation",
+    "Portfolio ของ ประกาศิต กางถิ่น — IT Operations, Web Development (Next.js / PHP / Laravel) และระบบข้อมูลการตลาด + AI Automation",
   keywords: [
+    "Prakasit Kangthin",
+    "IT Operations",
     "Full-stack Developer",
-    "AI Engineer",
-    "System Engineer",
+    "Digital Marketing Data",
+    "AI Automation",
     "Next.js",
     "Supabase",
     "n8n",
-    "Business Automation",
+    "Claude AI",
     "Thailand",
   ],
   openGraph: {
-    title: "System Engineer / Automation Engineer | Business Solution Architect",
+    title: "Prakasit Kangthin | IT Operations, Web & Marketing Data",
     description:
-      "Professional portfolio focused on scalable web apps, realtime dashboards, AI agents, and business automation.",
+      "Portfolio of Prakasit Kangthin — IT infrastructure, production web systems, Supabase marketing data pipelines, and AI automation.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "System Engineer / Automation Engineer Portfolio",
+    title: "Prakasit Kangthin | IT, Web & Marketing Data Systems",
     description:
-      "Professional portfolio focused on scalable web apps, realtime dashboards, AI agents, and business automation.",
+      "Portfolio of Prakasit Kangthin — IT infrastructure, production web systems, Supabase marketing data pipelines, and AI automation.",
   },
 };
 

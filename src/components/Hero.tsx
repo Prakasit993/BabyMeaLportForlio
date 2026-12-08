@@ -267,9 +267,9 @@ export default function Hero({ profile }: HeroProps) {
                             transition={{ repeat: Infinity, duration: 9, ease: 'linear' }}
                         />
 
-                        <div className="relative w-32 h-32 sm:w-40 sm:h-40 md:w-44 md:h-44 rounded-full p-1 bg-gradient-to-br from-[var(--accent-primary)] via-[var(--accent-secondary)] to-[var(--accent-tertiary)] shadow-2xl">
+                        <div className="relative w-32 h-32 sm:w-40 sm:h-40 md:w-44 md:h-44 rounded-full p-[3px] bg-gradient-to-br from-cyan-400 via-indigo-500 to-violet-500 shadow-[0_0_40px_rgba(99,102,241,0.38)]">
                             <div
-                                className="relative w-full h-full rounded-full overflow-hidden bg-[var(--bg-primary)] select-none"
+                                className="relative w-full h-full rounded-full overflow-hidden bg-[#0a0e24] select-none"
                                 onContextMenu={(e) => e.preventDefault()}
                             >
                                 <Image
@@ -277,9 +277,14 @@ export default function Hero({ profile }: HeroProps) {
                                     alt={fullName}
                                     fill
                                     sizes="(max-width: 640px) 128px, (max-width: 768px) 160px, 176px"
-                                    className="object-cover rounded-full select-none pointer-events-none"
+                                    className="object-cover object-top rounded-full select-none pointer-events-none contrast-[1.03] saturate-[1.04]"
                                     priority
                                     draggable={false}
+                                />
+                                {/* Subtle Cosmic Studio Rim Sheen & Edge Vignette */}
+                                <div
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-tr from-[#070815]/35 via-transparent to-cyan-300/12 shadow-[inset_0_0_22px_rgba(7,8,21,0.52)] ring-1 ring-inset ring-white/20"
                                 />
                             </div>
                         </div>

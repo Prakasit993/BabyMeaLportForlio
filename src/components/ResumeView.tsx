@@ -174,7 +174,7 @@ export default function ResumeView({
                             <img
                                 src={profile.avatar_url}
                                 alt={fullName}
-                                className="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-xl object-cover border border-slate-200 shrink-0"
+                                className="w-16 h-16 sm:w-[78px] sm:h-[78px] rounded-xl object-cover object-top border border-indigo-200/80 shadow-sm print:shadow-none shrink-0"
                             />
                         )}
 
