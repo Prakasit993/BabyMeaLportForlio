@@ -108,3 +108,15 @@ export interface WorkExperience {
     created_at: string
     updated_at: string
 }
+
+export interface EducationItem {
+    id: string
+    degree: string
+    degree_en: string
+    major: string
+    major_en: string
+    institution: string
+    institution_en: string
+    period: string
+    period_en: string
+}

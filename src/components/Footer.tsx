@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useLanguage } from '@/lib/context/language-context'
 import { formatLineUrl, getLocalizedText } from '@/lib/format'
 import BrandLogo from '@/components/BrandLogo'
+import QrCodeSvg from '@/components/QrCodeSvg'
 import {
     ArrowUpIcon,
     ArrowUpRightIcon,
@@ -226,12 +227,12 @@ export default function Footer({ profile }: FooterProps) {
                             </p>
 
                             <div className="bg-white p-3 rounded-2xl inline-block mb-6 shadow-xl">
-                                <img
-                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(lineUrl)}`}
-                                    alt={locale === 'en' ? 'LINE QR Code' : 'คิวอาร์โค้ดสำหรับเพิ่มเพื่อน LINE'}
-                                    width={200}
-                                    height={200}
-                                    className="w-48 h-48 object-contain"
+                                <QrCodeSvg
+                                    value={lineUrl}
+                                    size={192}
+                                    fgColor="#064e3b"
+                                    className="w-48 h-48"
+                                    title={locale === 'en' ? 'LINE QR Code' : 'คิวอาร์โค้ดสำหรับเพิ่มเพื่อน LINE'}
                                 />
                             </div>
 

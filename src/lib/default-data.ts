@@ -1,4 +1,18 @@
-import type { Project, TechStack, WorkExperience } from '@/lib/types'
+import type { EducationItem, Project, TechStack, WorkExperience } from '@/lib/types'
+
+export const DEFAULT_EDUCATION: EducationItem[] = [
+    {
+        id: 'edu-1',
+        degree: 'ปริญญาตรี บริหารธุรกิจ (BBA)',
+        degree_en: 'Bachelor of Business Administration (B.B.A.)',
+        major: 'สาขาการตลาด',
+        major_en: 'Major in Marketing',
+        institution: 'มหาวิทยาลัยเทคโนโลยีราชมงคลธัญบุรี',
+        institution_en: 'Rajamangala University of Technology Thanyaburi (RMUTT)',
+        period: 'พ.ศ. 2555 – 2559',
+        period_en: '2012 – 2016',
+    },
+]
 
 export const DEFAULT_PROJECTS: Project[] = [
     {
@@ -219,27 +233,27 @@ export const DEFAULT_EXPERIENCES: WorkExperience[] = [
         id: 'exp-3',
         company: 'ธนาคารไทยพาณิชย์ (SCB)',
         company_en: 'Siam Commercial Bank (SCB)',
-        role: 'Banking & Business Operations',
-        role_en: 'Banking & Business Operations',
+        role: 'Financial Consultant (ที่ปรึกษาทางการเงิน)',
+        role_en: 'Financial Consultant & Business Operations',
         employment_type: 'full_time',
         location: 'ประเทศไทย',
         location_en: 'Thailand',
-        start_date: '2019-01-01',
+        start_date: '2018-01-01',
         end_date: '2023-12-31',
         is_current: false,
         summary:
-            'ประสบการณ์ 5 ปีในสายงานธนาคาร เชี่ยวชาญกระบวนการองค์กร มาตรฐานข้อมูล และความต้องการลูกค้า',
+            'ประสบการณ์ 5 ปีในสายงานที่ปรึกษาการเงินและธุรกิจธนาคาร เชี่ยวชาญการวิเคราะห์ลูกค้า มาตรฐานข้อมูล และกระบวนการองค์กร',
         summary_en:
-            '5 years in banking operations, building expertise in enterprise workflows, data discipline, and client needs.',
+            '5+ years in banking and financial advisory, building expertise in client analysis, compliance standards, and enterprise workflows.',
         highlights: [
-            'บริหารงานปฏิบัติการและข้อมูลตามมาตรฐานองค์กรขนาดใหญ่ได้อย่างแม่นยำ',
-            'นำความเข้าใจธุรกิจมาวิเคราะห์จุดคอขวดและออกแบบระบบอัตโนมัติที่ใช้งานได้จริง',
+            'วิเคราะห์ความต้องการลูกค้า จัดทำข้อเสนอทางการเงิน และประเมินความเสี่ยงภายใต้ข้อกำหนดด้านกฎระเบียบ',
+            'ต่อยอดมุมมองธุรกิจและข้อมูลลูกค้ามาวิเคราะห์จุดคอขวดเพื่อออกแบบระบบอัตโนมัติที่ใช้งานได้จริง',
         ],
         highlights_en: [
-            'Executed high-accuracy operations and data management under enterprise standards.',
-            'Applied business insight to spot bottlenecks and design practical automation systems.',
+            'Analyzed client needs, prepared tailored financial proposals, and evaluated risk under regulatory compliance.',
+            'Applied enterprise banking and customer insight to spot bottlenecks and design practical automation systems.',
         ],
-        tech_used: ['Business Analysis', 'Process Optimization', 'Data Operations'],
+        tech_used: ['Financial Advisory', 'Business Analysis', 'Risk & Compliance'],
         sort_order: 3,
         created_at: '',
         updated_at: '',

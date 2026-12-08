@@ -1,11 +1,18 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import ResumeView from '@/components/ResumeView'
 import type { Profile, Project, TechStack, WorkExperience } from '@/lib/types'
 
+export const viewport: Viewport = {
+    colorScheme: 'light',
+    themeColor: '#ffffff',
+    width: 'device-width',
+    initialScale: 1,
+}
+
 export const metadata: Metadata = {
-    title: 'Resume | System Engineer & Automation Architect',
-    description: 'Printable A4 Resume and downloadable profile summary.',
+    title: 'CV - Prakasit Kangthin | IT Operations, Web & Marketing Data',
+    description: 'Printable A4 CV / Resume of Prakasit Kangthin — IT Operations, Web Systems, and AI Marketing Data.',
 }
 
 async function getResumeData(): Promise<{

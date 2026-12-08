@@ -72,8 +72,8 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${notoSansThai.variable} antialiased selection:bg-indigo-500/30 selection:text-white`}
       >
         <Providers>
-          {/* Ambient Background */}
-          <div className="bg-animated" aria-hidden="true">
+          {/* Ambient Background (Hidden on Print) */}
+          <div className="bg-animated print:hidden" aria-hidden="true">
             <div className="orb orb-1" />
             <div className="orb orb-2" />
             <div className="orb orb-3" />

@@ -139,25 +139,25 @@ select * from (
     (
         'ธนาคารไทยพาณิชย์ (SCB)',
         'Siam Commercial Bank (SCB)',
-        'Banking & Business Operations',
-        'Banking & Business Operations',
+        'Financial Consultant (ที่ปรึกษาทางการเงิน)',
+        'Financial Consultant & Business Operations',
         'full_time',
         'ประเทศไทย',
         'Thailand',
-        date '2019-01-01',
+        date '2018-01-01',
         date '2023-12-31',
         false,
-        'ประสบการณ์ 5 ปีในสายงานธนาคาร เชี่ยวชาญกระบวนการองค์กร มาตรฐานข้อมูล และความต้องการลูกค้า',
-        '5 years in banking operations, building expertise in enterprise workflows, data discipline, and client needs.',
+        'ประสบการณ์ 5 ปีในสายงานที่ปรึกษาการเงินและธุรกิจธนาคาร เชี่ยวชาญการวิเคราะห์ลูกค้า มาตรฐานข้อมูล และกระบวนการองค์กร',
+        '5+ years in banking and financial advisory, building expertise in client analysis, compliance standards, and enterprise workflows.',
         array[
-            'บริหารงานปฏิบัติการและข้อมูลตามมาตรฐานองค์กรขนาดใหญ่ได้อย่างแม่นยำ',
-            'นำความเข้าใจธุรกิจมาวิเคราะห์จุดคอขวดและออกแบบระบบอัตโนมัติที่ใช้งานได้จริง'
+            'วิเคราะห์ความต้องการลูกค้า จัดทำข้อเสนอทางการเงิน และประเมินความเสี่ยงภายใต้ข้อกำหนดด้านกฎระเบียบ',
+            'ต่อยอดมุมมองธุรกิจและข้อมูลลูกค้ามาวิเคราะห์จุดคอขวดเพื่อออกแบบระบบอัตโนมัติที่ใช้งานได้จริง'
         ],
         array[
-            'Executed high-accuracy operations and data management under enterprise standards.',
-            'Applied business insight to spot bottlenecks and design practical automation systems.'
+            'Analyzed client needs, prepared tailored financial proposals, and evaluated risk under regulatory compliance.',
+            'Applied enterprise banking and customer insight to spot bottlenecks and design practical automation systems.'
         ],
-        array['Business Analysis', 'Process Optimization', 'Data Operations'],
+        array['Financial Advisory', 'Business Analysis', 'Risk & Compliance'],
         3
     )
 ) as seed(

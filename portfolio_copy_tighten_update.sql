@@ -48,22 +48,26 @@ set
 where start_date = date '2024-01-01'
   and employment_type = 'freelance';
 
--- 3. Update SCB Role
+-- 3. Update SCB Role (Aligned with real CV: Financial Consultant, 2018-2023)
 update public.portfolio_experiences
 set
-    summary = 'ประสบการณ์ 5 ปีในสายงานธนาคาร เชี่ยวชาญกระบวนการองค์กร มาตรฐานข้อมูล และความต้องการลูกค้า',
-    summary_en = '5 years in banking operations, building expertise in enterprise workflows, data discipline, and client needs.',
+    role = 'Financial Consultant (ที่ปรึกษาทางการเงิน)',
+    role_en = 'Financial Consultant & Business Operations',
+    start_date = date '2018-01-01',
+    end_date = date '2023-12-31',
+    summary = 'ประสบการณ์ 5 ปีในสายงานที่ปรึกษาการเงินและธุรกิจธนาคาร เชี่ยวชาญการวิเคราะห์ลูกค้า มาตรฐานข้อมูล และกระบวนการองค์กร',
+    summary_en = '5+ years in banking and financial advisory, building expertise in client analysis, compliance standards, and enterprise workflows.',
     highlights = array[
-        'บริหารงานปฏิบัติการและข้อมูลตามมาตรฐานองค์กรขนาดใหญ่ได้อย่างแม่นยำ',
-        'นำความเข้าใจธุรกิจมาวิเคราะห์จุดคอขวดและออกแบบระบบอัตโนมัติที่ใช้งานได้จริง'
+        'วิเคราะห์ความต้องการลูกค้า จัดทำข้อเสนอทางการเงิน และประเมินความเสี่ยงภายใต้ข้อกำหนดด้านกฎระเบียบ',
+        'ต่อยอดมุมมองธุรกิจและข้อมูลลูกค้ามาวิเคราะห์จุดคอขวดเพื่อออกแบบระบบอัตโนมัติที่ใช้งานได้จริง'
     ],
     highlights_en = array[
-        'Executed high-accuracy operations and data management under enterprise standards.',
-        'Applied business insight to spot bottlenecks and design practical automation systems.'
+        'Analyzed client needs, prepared tailored financial proposals, and evaluated risk under regulatory compliance.',
+        'Applied enterprise banking and customer insight to spot bottlenecks and design practical automation systems.'
     ],
+    tech_used = array['Financial Advisory', 'Business Analysis', 'Risk & Compliance'],
     updated_at = now()
-where start_date = date '2019-01-01'
-  and company ilike '%SCB%';
+where company ilike '%SCB%';
 
 -- 4. Update Profile Summary (Bio) to match current role concisely
 update public.portfolio_profile

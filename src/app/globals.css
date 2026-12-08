@@ -742,25 +742,78 @@
 
 /* ========================================
    Print / Save-as-PDF Styles (/resume)
+   Forces pure white paper + crisp ink on
+   Desktop, Android Chrome & iOS Safari.
    ======================================== */
-@media print {
-  @page {
-    size: A4;
-    margin: 10mm 12mm;
-  }
+@page {
+  size: A4 portrait;
+  margin: 8mm 10mm;
+}
 
+.cv-sheet {
+  color-scheme: light;
+  forced-color-adjust: none;
+}
+
+@media print {
+  :root,
   html,
+  html.dark,
   body {
+    color-scheme: light !important;
+    forced-color-adjust: none !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #0f172a !important;
     min-height: auto !important;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   .bg-animated,
-  .orb {
+  .bg-animated::before,
+  .bg-animated::after,
+  .orb,
+  canvas,
+  .fx-cursor-glow {
     display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+
+  .cv-sheet {
+    color-scheme: light !important;
+    forced-color-adjust: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .cv-sheet h1,
+  .cv-sheet h2,
+  .cv-sheet h3,
+  .cv-sheet h4 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .cv-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .cv-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
   }
 }
 
