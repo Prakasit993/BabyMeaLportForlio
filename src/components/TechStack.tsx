@@ -1,8 +1,20 @@
 'use client'
 
-import { AnimatePresence, motion, Variants } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { getProjectCategoryMeta, resolveProjectCategory } from '@/lib/project-categories'
+import { DEFAULT_PROJECTS, DEFAULT_TECH_STACK } from '@/lib/default-data'
+import { getLocalizedText } from '@/lib/format'
+import SpotlightCard from '@/components/fx/SpotlightCard'
+import {
+    ArrowUpRightIcon,
+    CategoryIcon,
+    CloseIcon,
+    CpuIcon,
+    LayersIcon,
+    WorkflowIcon,
+    BoltIcon,
+} from '@/components/Icons'
 import type { Project, TechStack as TechStackType } from '@/lib/types'
 import { useLanguage } from '@/lib/context/language-context'
 
@@ -11,338 +23,359 @@ interface TechStackProps {
     projects: Project[]
 }
 
-const defaultTechStack: TechStackType[] = [
-    {
-        id: '1',
-        category: 'Frontend & Design',
-        category_en: 'Frontend & Design',
-        icon: '🎨',
-        items: ['Next.js', 'Typescript', 'Tailwind', 'Framer', 'Figma', 'UI/UX'],
-        sort_order: 1,
-        created_at: '',
-        updated_at: ''
-    },
-    {
-        id: '2',
-        category: 'Backend & Cloud',
-        category_en: 'Backend & Cloud',
-        icon: '☁️',
-        items: ['Supabase', 'Node.js', 'Python', 'Docker', 'PostgreSQL', 'AWS'],
-        sort_order: 2,
-        created_at: '',
-        updated_at: ''
-    },
-    {
-        id: '3',
-        category: 'AI & Logic',
-        category_en: 'AI & Logic',
-        icon: '🧠',
-        items: ['OpenAI API', 'LangChain', 'n8n', 'Make', 'Claude', 'Automation'],
-        sort_order: 3,
-        created_at: '',
-        updated_at: ''
-    },
-    {
-        id: '4',
-        category: 'Tools & DevOps',
-        category_en: 'Tools & DevOps',
-        icon: '🛠️',
-        items: ['Git', 'VS Code', 'Postman', 'Vercel', 'Monitoring', 'CI/CD'],
-        sort_order: 4,
-        created_at: '',
-        updated_at: ''
-    }
-]
+const TONE_CLASSES = [
+    'tech-stack-card--frontend',
+    'tech-stack-card--backend',
+    'tech-stack-card--ai',
+    'tech-stack-card--infra',
+] as const
+
+const TONE_GLOWS = [
+    { spotlight: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.55)' },
+    { spotlight: 'rgba(168, 85, 247, 0.16)', border: 'rgba(168, 85, 247, 0.55)' },
+    { spotlight: 'rgba(16, 185, 129, 0.16)', border: 'rgba(52, 211, 153, 0.55)' },
+    { spotlight: 'rgba(236, 72, 153, 0.15)', border: 'rgba(167, 139, 250, 0.55)' },
+] as const
+
+function StackCategoryIcon({ index }: { index: number }) {
+    const slot = index % 4
+    if (slot === 0) return <LayersIcon className="w-6 h-6 text-sky-300" />
+    if (slot === 1) return <CpuIcon className="w-6 h-6 text-purple-300" />
+    if (slot === 2) return <BoltIcon className="w-6 h-6 text-emerald-300" />
+    return <WorkflowIcon className="w-6 h-6 text-pink-300" />
+}
 
 export default function TechStack({ techStack, projects }: TechStackProps) {
     const { locale, t } = useLanguage()
-    const displayStack = techStack.length > 0 ? techStack : defaultTechStack
-    const toneClasses = [
-        'tech-stack-card--frontend',
-        'tech-stack-card--backend',
-        'tech-stack-card--ai',
-        'tech-stack-card--infra',
-    ]
+    const displayStack = techStack.length > 0 ? techStack : DEFAULT_TECH_STACK
+    const displayProjects = projects.length > 0 ? projects : DEFAULT_PROJECTS
+
     const [selectedTech, setSelectedTech] = useState<{
         item: string
         categoryLabel: string
-        categoryIcon: string
+        categoryIndex: number
     } | null>(null)
     const [activeRelatedIndex, setActiveRelatedIndex] = useState(0)
 
-    const containerVariants = {
-        hidden: { opacity: 0 },
-        visible: {
-            opacity: 1,
-            transition: {
-                staggerChildren: 0.15
-            }
-        }
-    }
+    // Pre-index linked projects per tech item for instant count badges and lookups
+    const projectsByTech = useMemo(() => {
+        const map = new Map<string, Project[]>()
+        displayProjects.forEach((project) => {
+            const linked = project.linked_tech_items || []
+            linked.forEach((techItem) => {
+                const existing = map.get(techItem) || []
+                existing.push(project)
+                map.set(techItem, existing)
+            })
+        })
+        return map
+    }, [displayProjects])
 
-    const categoryVariants = {
-        hidden: { opacity: 0, scale: 0.9, y: 30 },
-        visible: {
-            opacity: 1,
-            scale: 1,
-            y: 0,
-            transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] as const }
-        }
-    }
+    const relatedProjects = useMemo(
+        () => (selectedTech ? projectsByTech.get(selectedTech.item) || [] : []),
+        [projectsByTech, selectedTech]
+    )
 
-    const relatedProjects = selectedTech
-        ? projects.filter(project => (project.linked_tech_items || []).includes(selectedTech.item))
-        : []
     const currentRelatedProject = relatedProjects[activeRelatedIndex] || relatedProjects[0] || null
 
-    function openTechItem(item: string, categoryLabel: string, categoryIcon: string) {
-        setSelectedTech({ item, categoryLabel, categoryIcon })
+    const goToPreviousProject = () => {
+        if (relatedProjects.length <= 1) return
+        setActiveRelatedIndex((prev) => (prev - 1 + relatedProjects.length) % relatedProjects.length)
+    }
+
+    const goToNextProject = () => {
+        if (relatedProjects.length <= 1) return
+        setActiveRelatedIndex((prev) => (prev + 1) % relatedProjects.length)
+    }
+
+    // Modal keyboard handling (Escape, Left/Right arrows) & body scroll lock
+    useEffect(() => {
+        if (!selectedTech) return
+
+        const originalOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setSelectedTech(null)
+            } else if (event.key === 'ArrowLeft' && relatedProjects.length > 1) {
+                setActiveRelatedIndex((prev) => (prev - 1 + relatedProjects.length) % relatedProjects.length)
+            } else if (event.key === 'ArrowRight' && relatedProjects.length > 1) {
+                setActiveRelatedIndex((prev) => (prev + 1) % relatedProjects.length)
+            }
+        }
+
+        window.addEventListener('keydown', handleKeyDown)
+        return () => {
+            document.body.style.overflow = originalOverflow
+            window.removeEventListener('keydown', handleKeyDown)
+        }
+    }, [selectedTech, relatedProjects.length])
+
+    function openTechItem(item: string, categoryLabel: string, categoryIndex: number) {
+        setSelectedTech({ item, categoryLabel, categoryIndex })
         setActiveRelatedIndex(0)
     }
 
-    function goToPreviousProject() {
-        if (relatedProjects.length <= 1) return
-        setActiveRelatedIndex(prev => (prev - 1 + relatedProjects.length) % relatedProjects.length)
-    }
-
-    function goToNextProject() {
-        if (relatedProjects.length <= 1) return
-        setActiveRelatedIndex(prev => (prev + 1) % relatedProjects.length)
-    }
-
     return (
-        <section className="py-32 relative overflow-hidden" id="tech-stack">
-            {/* Background elements */}
-            <div className="absolute bottom-0 right-0 w-80 h-80 bg-[var(--accent-tertiary)]/5 blur-[150px] rounded-full translate-x-1/2 translate-y-1/2"></div>
+        <section
+            className="py-20 sm:py-28 bg-[var(--bg-secondary)]/65 relative overflow-hidden"
+            id="tech-stack"
+        >
+            <div aria-hidden="true" className="fx-section-beam absolute top-0 left-0 right-0" />
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-0 w-80 h-80 bg-cyan-500/[0.06] blur-[150px] rounded-full translate-x-1/2 translate-y-1/2"
+            />
 
             <div className="container relative z-10">
                 <motion.div
-                    initial={{ opacity: 0, y: 30 }}
+                    initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.6 }}
+                    viewport={{ once: true, amount: 0.3 }}
+                    transition={{ duration: 0.55 }}
                     className="section-header"
                 >
                     <div className="section-label">Tech Stack</div>
                     <h2 className="section-title">{t('tech.title')}</h2>
+                    <p className="section-description">{t('tech.description')}</p>
                 </motion.div>
 
-                <motion.div
-                    variants={containerVariants}
-                    initial="hidden"
-                    whileInView="visible"
-                    viewport={{ once: true }}
-                    className="tech-stack-grid"
-                >
-                    {displayStack.map((category, index) => (
-                        <motion.div
-                            key={category.id}
-                            variants={categoryVariants}
-                            className={`glass-card tech-stack-card ${toneClasses[index % toneClasses.length]} group`}
-                        >
-                            <div className="tech-stack-card__inner">
-                                <div className="tech-stack-card__shine"></div>
-                                <div className="tech-stack-card__glow-primary"></div>
-                                <div className="tech-stack-card__glow-secondary"></div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                    {displayStack.map((category, index) => {
+                        const categoryLabel = getLocalizedText(
+                            locale,
+                            category.category,
+                            category.category_en
+                        )
 
-                                <div className="tech-stack-card__icon">
-                                    {category.icon}
-                                </div>
+                        const glow = TONE_GLOWS[index % TONE_GLOWS.length]
 
-                                <div className="tech-stack-card__body">
-                                    <h3 className="tech-stack-card__title">
-                                    {locale === 'en' ? (category.category_en || category.category) : (category.category || category.category_en)}
-                                    </h3>
+                        return (
+                            <motion.div
+                                key={category.id}
+                                initial={{ opacity: 0, y: 20 }}
+                                whileInView={{ opacity: 1, y: 0 }}
+                                viewport={{ once: true, amount: 0.15 }}
+                                transition={{ duration: 0.45, delay: Math.min(index * 0.08, 0.24) }}
+                                className="h-full"
+                            >
+                                <SpotlightCard
+                                    spotlightColor={glow.spotlight}
+                                    borderGlowColor={glow.border}
+                                    className={`glass-card tech-stack-card ${TONE_CLASSES[index % TONE_CLASSES.length]} group h-full`}
+                                >
+                                    <div className="tech-stack-card__inner">
+                                        <div className="w-14 h-14 rounded-2xl bg-white/[0.06] border border-white/12 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform duration-300">
+                                            <StackCategoryIcon index={index} />
+                                        </div>
 
-                                    <div className="tech-stack-card__items">
-                                        {category.items.map((item) => (
-                                            <motion.button
-                                                key={item}
-                                                type="button"
-                                                whileHover={{ scale: 1.06, y: -2 }}
-                                                onClick={() => openTechItem(
-                                                    item,
-                                                    locale === 'en'
-                                                        ? (category.category_en || category.category)
-                                                        : (category.category || category.category_en || ''),
-                                                    category.icon
-                                                )}
-                                                className="tech-stack-card__item"
-                                            >
-                                                {item}
-                                            </motion.button>
-                                        ))}
+                                        <h3 className="text-lg sm:text-xl font-bold text-white text-center text-balance">
+                                            {categoryLabel}
+                                        </h3>
+
+                                        <div className="w-full mt-1 pt-2 flex flex-wrap justify-center gap-2">
+                                            {category.items.map((item) => {
+                                                const linkedCount = projectsByTech.get(item)?.length || 0
+                                                return (
+                                                    <motion.button
+                                                        key={item}
+                                                        type="button"
+                                                        whileHover={{ y: -2, scale: 1.03 }}
+                                                        whileTap={{ scale: 0.96 }}
+                                                        onClick={() => openTechItem(item, categoryLabel, index)}
+                                                        className="tech-stack-card__item"
+                                                    >
+                                                        <span>{item}</span>
+                                                        {linkedCount > 0 && (
+                                                            <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/35 text-[10px] font-bold text-indigo-200 tabular-nums">
+                                                                {linkedCount}
+                                                            </span>
+                                                        )}
+                                                    </motion.button>
+                                                )
+                                            })}
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
-                        </motion.div>
-                    ))}
-                </motion.div>
+                                </SpotlightCard>
+                            </motion.div>
+                        )
+                    })}
+                </div>
             </div>
 
+            {/* Linked Projects Modal */}
             <AnimatePresence>
                 {selectedTech && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-[120] bg-[rgba(5,10,30,0.72)] backdrop-blur-md flex items-center justify-center px-4 py-8"
+                        transition={{ duration: 0.2 }}
+                        className="fixed inset-0 z-[120] bg-[#050817]/80 backdrop-blur-md flex items-center justify-center p-4"
                         onClick={() => setSelectedTech(null)}
                     >
                         <motion.div
-                            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="tech-modal-title"
+                            initial={{ opacity: 0, y: 18, scale: 0.96 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: 16, scale: 0.98 }}
-                            transition={{ duration: 0.25, ease: 'easeOut' }}
-                            className="w-full max-w-3xl glass-card p-2 rounded-[28px]"
+                            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                            className="w-full max-w-2xl rounded-3xl border border-white/15 bg-[#0e1229] shadow-[0_28px_80px_rgba(0,0,0,0.65)] p-6 sm:p-7"
                             onClick={(event) => event.stopPropagation()}
                         >
-                            <div className="rounded-[24px] border border-white/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] p-6 sm:p-7 md:p-8">
-                                <div className="flex items-start justify-between gap-4 mb-6">
-                                    <div className="flex items-start gap-4">
-                                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-white/12 to-white/5 border border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.22)] flex items-center justify-center text-2xl shrink-0">
-                                            {selectedTech.categoryIcon}
-                                        </div>
-                                        <div>
-                                            <p className="text-[11px] uppercase tracking-[0.22em] text-[var(--accent-tertiary)] font-bold mb-2">
-                                                {selectedTech.categoryLabel}
-                                            </p>
-                                            <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
-                                                {selectedTech.item}
-                                            </h3>
-                                            <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed">
-                                                {locale === 'en'
-                                                    ? 'Projects explicitly linked to this tech item from the admin dashboard.'
-                                                    : 'โปรเจกต์ที่ถูกเชื่อมกับ tech รายการนี้ไว้จากระบบหลังบ้านโดยตรง'}
-                                            </p>
-                                        </div>
+                            {/* Modal Header */}
+                            <div className="flex items-start justify-between gap-4 mb-5">
+                                <div className="flex items-start gap-4">
+                                    <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0">
+                                        <StackCategoryIcon index={selectedTech.categoryIndex} />
                                     </div>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedTech(null)}
-                                        className="min-h-11 min-w-11 rounded-2xl bg-white/5 border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-[var(--accent-primary)]/30 transition-colors"
-                                        aria-label={locale === 'en' ? 'Close popup' : 'ปิดหน้าต่าง'}
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
-
-                                <div className="rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 mb-5 text-sm text-[var(--text-muted)]">
-                                    <div className="flex flex-wrap items-center justify-between gap-3">
-                                        <span>
-                                            {locale === 'en'
-                                                ? `${relatedProjects.length} linked project(s)`
-                                                : `มี ${relatedProjects.length} โปรเจกต์ที่เชื่อมอยู่`}
-                                        </span>
-
-                                        {relatedProjects.length > 1 && (
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={goToPreviousProject}
-                                                    className="min-h-10 px-3 rounded-xl bg-white/5 border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-[var(--accent-primary)]/30 transition-colors"
-                                                >
-                                                    {locale === 'en' ? 'Prev' : 'ก่อนหน้า'}
-                                                </button>
-                                                <span className="text-xs font-semibold text-[var(--text-secondary)] min-w-[56px] text-center">
-                                                    {activeRelatedIndex + 1} / {relatedProjects.length}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={goToNextProject}
-                                                    className="min-h-10 px-3 rounded-xl bg-white/5 border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-[var(--accent-primary)]/30 transition-colors"
-                                                >
-                                                    {locale === 'en' ? 'Next' : 'ถัดไป'}
-                                                </button>
-                                            </div>
-                                        )}
+                                    <div>
+                                        <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent-tertiary)] mb-1">
+                                            {selectedTech.categoryLabel}
+                                        </p>
+                                        <h3
+                                            id="tech-modal-title"
+                                            className="text-2xl font-extrabold tracking-tight text-white"
+                                        >
+                                            {selectedTech.item}
+                                        </h3>
                                     </div>
                                 </div>
 
-                                {relatedProjects.length === 0 ? (
-                                    <div className="rounded-2xl border border-dashed border-white/12 bg-white/[0.02] px-5 py-6 text-center text-[var(--text-secondary)] leading-relaxed">
-                                        {locale === 'en'
-                                            ? 'No projects are linked to this tech item yet. You can assign them from the admin dashboard in the project form.'
-                                            : 'ยังไม่มีโปรเจกต์ที่เชื่อมกับ tech รายการนี้ สามารถไปเลือกเชื่อมได้จากระบบหลังบ้านในฟอร์มโปรเจกต์'}
-                                    </div>
-                                ) : currentRelatedProject ? (
-                                    <div className="space-y-4">
-                                        <AnimatePresence mode="wait">
-                                            <motion.div
-                                                key={currentRelatedProject.id}
-                                                initial={{ opacity: 0, x: 24 }}
-                                                animate={{ opacity: 1, x: 0 }}
-                                                exit={{ opacity: 0, x: -24 }}
-                                                transition={{ duration: 0.22, ease: 'easeOut' }}
-                                                className="rounded-2xl border border-white/8 bg-white/[0.03] px-5 py-4"
-                                            >
-                                                {(() => {
-                                                    const categoryMeta = getProjectCategoryMeta(resolveProjectCategory(currentRelatedProject), locale)
-                                                    return (
-                                                        <>
-                                                            <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                                                                <div>
-                                                                    <h4 className="text-lg font-bold text-[var(--text-primary)]">
-                                                                        {locale === 'en'
-                                                                            ? (currentRelatedProject.title_en || currentRelatedProject.title)
-                                                                            : (currentRelatedProject.title || currentRelatedProject.title_en)}
-                                                                    </h4>
-                                                                    <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                                                                        {locale === 'en'
-                                                                            ? (currentRelatedProject.subtitle_en || currentRelatedProject.subtitle)
-                                                                            : (currentRelatedProject.subtitle || currentRelatedProject.subtitle_en)}
-                                                                    </p>
-                                                                </div>
-                                                                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold tracking-[0.18em] uppercase text-[var(--text-muted)]">
-                                                                    <span>{categoryMeta.icon}</span>
-                                                                    <span>{categoryMeta.label}</span>
-                                                                </span>
-                                                            </div>
-
-                                                            {currentRelatedProject.link_url ? (
-                                                                <a
-                                                                    href={currentRelatedProject.link_url}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent-primary)] hover:text-[var(--accent-secondary)] transition-colors"
-                                                                >
-                                                                    {locale === 'en' ? 'Open project' : 'เปิดโปรเจกต์'}
-                                                                    <span>↗</span>
-                                                                </a>
-                                                            ) : (
-                                                                <div className="text-sm text-[var(--text-muted)]">
-                                                                    {locale === 'en'
-                                                                        ? 'This project does not have an external link yet.'
-                                                                        : 'โปรเจกต์นี้ยังไม่ได้ใส่ลิงก์ภายนอก'}
-                                                                </div>
-                                                            )}
-                                                        </>
-                                                    )
-                                                })()}
-                                            </motion.div>
-                                        </AnimatePresence>
-
-                                        {relatedProjects.length > 1 && (
-                                            <div className="flex items-center justify-center gap-2 pt-1">
-                                                {relatedProjects.map((project, index) => (
-                                                    <button
-                                                        key={project.id}
-                                                        type="button"
-                                                        onClick={() => setActiveRelatedIndex(index)}
-                                                        className={`h-2.5 rounded-full transition-all ${
-                                                            index === activeRelatedIndex
-                                                                ? 'w-8 bg-[var(--accent-primary)]'
-                                                                : 'w-2.5 bg-white/20 hover:bg-white/35'
-                                                        }`}
-                                                        aria-label={`${locale === 'en' ? 'View project' : 'ดูโปรเจกต์'} ${index + 1}`}
-                                                    />
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                ) : null}
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedTech(null)}
+                                    aria-label={locale === 'en' ? 'Close modal' : 'ปิดหน้าต่าง'}
+                                    className="min-h-[42px] min-w-[42px] rounded-xl bg-white/[0.06] border border-white/10 text-[var(--text-secondary)] hover:text-white hover:bg-white/12 flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                    <CloseIcon className="w-5 h-5" />
+                                </button>
                             </div>
+
+                            {/* Count + Pagination Controls */}
+                            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 mb-5 flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-xs sm:text-sm font-medium text-[var(--text-secondary)]">
+                                    {locale === 'en'
+                                        ? `${relatedProjects.length} featured project${relatedProjects.length === 1 ? '' : 's'} using ${selectedTech.item}`
+                                        : `พบ ${relatedProjects.length} ผลงานที่ใช้งาน ${selectedTech.item}`}
+                                </span>
+
+                                {relatedProjects.length > 1 && (
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={goToPreviousProject}
+                                            className="min-h-[36px] px-3 rounded-lg bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 transition-colors cursor-pointer"
+                                        >
+                                            {locale === 'en' ? 'Prev' : 'ก่อนหน้า'}
+                                        </button>
+                                        <span className="text-xs font-semibold text-slate-300 tabular-nums min-w-[46px] text-center">
+                                            {activeRelatedIndex + 1} / {relatedProjects.length}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={goToNextProject}
+                                            className="min-h-[36px] px-3 rounded-lg bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 transition-colors cursor-pointer"
+                                        >
+                                            {locale === 'en' ? 'Next' : 'ถัดไป'}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Related Project Body */}
+                            {relatedProjects.length === 0 ? (
+                                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-5 py-7 text-center">
+                                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                                        {locale === 'en'
+                                            ? `Used in production systems (${selectedTech.item}). No public case study linked yet.`
+                                            : `ใช้งาน ${selectedTech.item} ในระบบโปรดักชันจริง (ยังไม่ได้ผูกกรณีศึกษาสาธารณะ)`}
+                                    </p>
+                                </div>
+                            ) : currentRelatedProject ? (
+                                <div className="space-y-4">
+                                    <AnimatePresence mode="wait">
+                                        <motion.div
+                                            key={currentRelatedProject.id}
+                                            initial={{ opacity: 0, x: 14 }}
+                                            animate={{ opacity: 1, x: 0 }}
+                                            exit={{ opacity: 0, x: -14 }}
+                                            transition={{ duration: 0.18, ease: 'easeOut' }}
+                                            className="rounded-2xl border border-white/10 bg-white/[0.035] p-5"
+                                        >
+                                            {(() => {
+                                                const cat = resolveProjectCategory(currentRelatedProject)
+                                                const categoryMeta = getProjectCategoryMeta(cat, locale)
+                                                return (
+                                                    <>
+                                                        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                                                            <div>
+                                                                <h4 className="text-lg font-bold text-white">
+                                                                    {getLocalizedText(
+                                                                        locale,
+                                                                        currentRelatedProject.title,
+                                                                        currentRelatedProject.title_en
+                                                                    )}
+                                                                </h4>
+                                                                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                                                                    {getLocalizedText(
+                                                                        locale,
+                                                                        currentRelatedProject.subtitle,
+                                                                        currentRelatedProject.subtitle_en
+                                                                    )}
+                                                                </p>
+                                                            </div>
+                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-slate-300">
+                                                                <CategoryIcon category={cat} className="w-3.5 h-3.5 text-[var(--accent-tertiary)]" />
+                                                                <span>{categoryMeta.label}</span>
+                                                            </span>
+                                                        </div>
+
+                                                        {currentRelatedProject.link_url ? (
+                                                            <a
+                                                                href={currentRelatedProject.link_url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-sm font-semibold text-indigo-200 hover:text-white transition-colors"
+                                                            >
+                                                                <span>{locale === 'en' ? 'Open live project' : 'เปิดดูโปรเจกต์'}</span>
+                                                                <ArrowUpRightIcon className="w-4 h-4" />
+                                                            </a>
+                                                        ) : (
+                                                            <p className="text-xs text-[var(--text-muted)]">
+                                                                {locale === 'en'
+                                                                    ? 'Private / internal architecture (no public link).'
+                                                                    : 'ระบบภายในองค์กร (ไม่มีลิงก์สาธารณะ)'}
+                                                            </p>
+                                                        )}
+                                                    </>
+                                                )
+                                            })()}
+                                        </motion.div>
+                                    </AnimatePresence>
+
+                                    {relatedProjects.length > 1 && (
+                                        <div className="flex items-center justify-center gap-2 pt-1">
+                                            {relatedProjects.map((project, idx) => (
+                                                <button
+                                                    key={project.id}
+                                                    type="button"
+                                                    onClick={() => setActiveRelatedIndex(idx)}
+                                                    aria-label={`${locale === 'en' ? 'View project' : 'ดูโปรเจกต์'} ${idx + 1}`}
+                                                    className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                                                        idx === activeRelatedIndex
+                                                            ? 'w-7 bg-[var(--accent-primary)]'
+                                                            : 'w-2.5 bg-white/20 hover:bg-white/40'
+                                                    }`}
+                                                />
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ) : null}
                         </motion.div>
                     </motion.div>
                 )}

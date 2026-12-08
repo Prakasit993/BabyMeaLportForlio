@@ -4,10 +4,16 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { logAudit } from '@/lib/audit'
-import type { Project, TechStack } from '@/lib/types'
-import { PROJECT_CATEGORY_OPTIONS, getProjectCategoryMeta, isProjectCategory, resolveProjectCategory } from '@/lib/project-categories'
-
+import {
+    PROJECT_CATEGORY_OPTIONS,
+    getProjectCategoryMeta,
+    isProjectCategory,
+    resolveProjectCategory,
+} from '@/lib/project-categories'
+import { isValidHttpUrl } from '@/lib/format'
 import { useLanguage } from '@/lib/context/language-context'
+import { CategoryIcon, PlusIcon, TrashIcon } from '@/components/Icons'
+import type { Project, TechStack } from '@/lib/types'
 
 interface ProjectsFormProps {
     projects: Project[]
@@ -15,47 +21,69 @@ interface ProjectsFormProps {
     userEmail: string
 }
 
-export default function ProjectsForm({ projects: initialProjects, techStack, userEmail }: ProjectsFormProps) {
+interface EditableProject extends Partial<Project> {
+    _localKey: string
+}
+
+interface StatusBanner {
+    type: 'success' | 'error'
+    text: string
+}
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024 // 25 MB
+
+export default function ProjectsForm({
+    projects: initialProjects,
+    techStack,
+    userEmail,
+}: ProjectsFormProps) {
     const { t, locale } = useLanguage()
-    const [projects, setProjects] = useState<Partial<Project>[]>(() =>
+    const [projects, setProjects] = useState<EditableProject[]>(() =>
         initialProjects.length > 0
-            ? initialProjects.map(project => ({
-                ...project,
-                category: resolveProjectCategory(project),
-                linked_tech_items: project.linked_tech_items || [],
-            }))
+            ? initialProjects.map((project, idx) => ({
+                  ...project,
+                  _localKey: project.id || `initial-${idx}`,
+                  category: resolveProjectCategory(project),
+                  linked_tech_items: project.linked_tech_items || [],
+              }))
             : [
-                {
-                    title: '',
-                    title_en: '',
-                    category: 'web_app',
-                    linked_tech_items: [],
-                    subtitle: '',
-                    subtitle_en: '',
-                    description: '',
-                    description_en: '',
-                    icon: '🚀',
-                    tags: [],
-                    link_url: '',
-                    sort_order: 1,
-                }
-            ]
+                  {
+                      _localKey: 'new-0',
+                      title: '',
+                      title_en: '',
+                      category: 'web_app',
+                      linked_tech_items: [],
+                      subtitle: '',
+                      subtitle_en: '',
+                      description: '',
+                      description_en: '',
+                      icon: '🚀',
+                      tags: [],
+                      link_url: '',
+                      sort_order: 1,
+                  },
+              ]
     )
-    const [loading, setLoading] = useState(false)
-    const [message, setMessage] = useState('')
-    const [expandedProjects, setExpandedProjects] = useState<Record<number, boolean>>({ 0: true })
+
+    const [saving, setSaving] = useState(false)
+    const [uploadingKey, setUploadingKey] = useState<string | null>(null)
+    const [status, setStatus] = useState<StatusBanner | null>(null)
+    const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>(() => {
+        const firstKey = initialProjects[0]?.id || 'initial-0'
+        return { [firstKey]: true, 'new-0': true }
+    })
+    const [pendingDeleteKey, setPendingDeleteKey] = useState<string | null>(null)
     const [showMigrationNotice, setShowMigrationNotice] = useState(false)
     const router = useRouter()
-    const groupedTechItems = techStack.filter(group => group.items.length > 0)
+
+    const groupedTechItems = techStack.filter((group) => group.items.length > 0)
 
     useEffect(() => {
         if (!showMigrationNotice) return
-
         const handleDismiss = () => setShowMigrationNotice(false)
         const timeoutId = window.setTimeout(handleDismiss, 5000)
-
         window.addEventListener('pointerdown', handleDismiss)
-
         return () => {
             window.clearTimeout(timeoutId)
             window.removeEventListener('pointerdown', handleDismiss)
@@ -64,44 +92,50 @@ export default function ProjectsForm({ projects: initialProjects, techStack, use
 
     function maybeShowProblemNotice(errorMessage: string) {
         const normalized = errorMessage.toLowerCase()
-        const shouldShowMigrationHelp =
+        if (
             normalized.includes('schema cache') ||
             normalized.includes('could not find the') ||
             normalized.includes('does not exist') ||
             normalized.includes('linked_tech_items') ||
             normalized.includes('portfolio_projects')
-
-        if (shouldShowMigrationHelp) {
+        ) {
             setShowMigrationNotice(true)
         }
     }
 
-    function handleChange(index: number, field: string, value: string | string[]) {
-        setProjects(prev => {
-            const updated = [...prev]
-            updated[index] = { ...updated[index], [field]: value }
-            return updated
-        })
+    function handleChange(localKey: string, field: keyof Project, value: string | string[]) {
+        setProjects((prev) =>
+            prev.map((item) => (item._localKey === localKey ? { ...item, [field]: value } : item))
+        )
     }
 
-    function handleTagsChange(index: number, value: string) {
-        const tags = value.split(',').map(tag => tag.trim()).filter(Boolean)
-        handleChange(index, 'tags', tags)
+    function handleTagsChange(localKey: string, value: string) {
+        const tags = value
+            .split(',')
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+        handleChange(localKey, 'tags', tags)
     }
 
-    function handleLinkedTechToggle(index: number, item: string) {
-        const currentItems = projects[index].linked_tech_items || []
-        const nextItems = currentItems.includes(item)
-            ? currentItems.filter(currentItem => currentItem !== item)
-            : [...currentItems, item]
-
-        handleChange(index, 'linked_tech_items', nextItems)
+    function handleLinkedTechToggle(localKey: string, techItem: string) {
+        setProjects((prev) =>
+            prev.map((project) => {
+                if (project._localKey !== localKey) return project
+                const currentItems = project.linked_tech_items || []
+                const nextItems = currentItems.includes(techItem)
+                    ? currentItems.filter((item) => item !== techItem)
+                    : [...currentItems, techItem]
+                return { ...project, linked_tech_items: nextItems }
+            })
+        )
     }
 
     function addProject() {
-        setProjects(prev => [
+        const newKey = `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        setProjects((prev) => [
             ...prev,
             {
+                _localKey: newKey,
                 title: '',
                 title_en: '',
                 category: 'web_app',
@@ -114,58 +148,36 @@ export default function ProjectsForm({ projects: initialProjects, techStack, use
                 tags: [],
                 link_url: '',
                 sort_order: prev.length + 1,
-            }
+            },
         ])
+        setExpandedKeys((prev) => ({ ...prev, [newKey]: true }))
     }
 
-    function applyDescriptionTemplate(index: number, lang: 'th' | 'en') {
-        const template = lang === 'th'
-            ? `ปัญหา: 
+    function applyDescriptionTemplate(localKey: string, lang: 'th' | 'en') {
+        const template =
+            lang === 'th'
+                ? 'ปัญหา: \n\nแก้ปัญหาด้วย: \n\nวัดผลได้: 1)  2)  3)'
+                : 'Problem: \n\nSolution: \n\nMeasurable Impact: 1)  2)  3)'
 
-แก้ปัญหาด้วย: 
-
-วัดผลได้: 1)  2)  3)`
-            : `Problem: 
-
-Solution: 
-
-Measurable Impact: 1)  2)  3)`
-
-        handleChange(index, lang === 'th' ? 'description' : 'description_en', template)
+        handleChange(localKey, lang === 'th' ? 'description' : 'description_en', template)
     }
 
-    function removeProject(index: number) {
-        if (projects.length === 1) return
-        setProjects(prev => prev.filter((_, i) => i !== index))
-        setExpandedProjects(prev => {
-            const next: Record<number, boolean> = {}
-            Object.entries(prev).forEach(([key, value]) => {
-                const numericKey = Number(key)
-                if (numericKey < index) next[numericKey] = value
-                if (numericKey > index) next[numericKey - 1] = value
-            })
-            if (Object.keys(next).length === 0) next[0] = true
+    function confirmRemoveProject(localKey: string) {
+        if (projects.length <= 1) return
+        setProjects((prev) => prev.filter((item) => item._localKey !== localKey))
+        setExpandedKeys((prev) => {
+            const next = { ...prev }
+            delete next[localKey]
             return next
         })
+        setPendingDeleteKey(null)
     }
 
-    function toggleProjectExpand(index: number) {
-        setExpandedProjects(prev => ({
-            ...prev,
-            [index]: !prev[index]
-        }))
+    function toggleProjectExpand(localKey: string) {
+        setExpandedKeys((prev) => ({ ...prev, [localKey]: !prev[localKey] }))
     }
 
-    function isValidHttpUrl(value: string) {
-        try {
-            const url = new URL(value)
-            return url.protocol === 'http:' || url.protocol === 'https:'
-        } catch {
-            return false
-        }
-    }
-
-    function validateProjects() {
+    function validateProjects(): string {
         for (let i = 0; i < projects.length; i++) {
             const p = projects[i]
             const row = i + 1
@@ -203,74 +215,132 @@ Measurable Impact: 1)  2)  3)`
         return ''
     }
 
-    async function handleMediaUpload(index: number, field: 'image_url' | 'video_url', e: React.ChangeEvent<HTMLInputElement>) {
+    async function handleMediaUpload(
+        localKey: string,
+        field: 'image_url' | 'video_url',
+        e: React.ChangeEvent<HTMLInputElement>
+    ) {
         const file = e.target.files?.[0]
         if (!file) return
 
-        setLoading(true)
-        setMessage('')
+        const maxBytes = field === 'image_url' ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES
+        const expectedPrefix = field === 'image_url' ? 'image/' : 'video/'
+
+        if (!file.type.startsWith(expectedPrefix)) {
+            setStatus({
+                type: 'error',
+                text:
+                    field === 'image_url'
+                        ? locale === 'en' ? 'Please select a valid image file.' : 'กรุณาเลือกไฟล์รูปภาพที่ถูกต้อง'
+                        : locale === 'en' ? 'Please select a valid video file.' : 'กรุณาเลือกไฟล์วิดีโอที่ถูกต้อง',
+            })
+            return
+        }
+
+        if (file.size > maxBytes) {
+            setStatus({
+                type: 'error',
+                text:
+                    field === 'image_url'
+                        ? locale === 'en' ? 'Image size must not exceed 5 MB.' : 'ขนาดรูปภาพต้องไม่เกิน 5 MB'
+                        : locale === 'en' ? 'Video size must not exceed 25 MB.' : 'ขนาดวิดีโอต้องไม่เกิน 25 MB',
+            })
+            return
+        }
+
+        const uploadToken = `${localKey}-${field}`
+        setUploadingKey(uploadToken)
+        setStatus(null)
+
         try {
             const supabase = createClient()
-            const fileExt = file.name.split('.').pop()
+            const fileExt = file.name.split('.').pop() || (field === 'image_url' ? 'png' : 'mp4')
             const fileName = `project-${field}-${Date.now()}.${fileExt}`
 
             const { error: uploadError } = await supabase.storage
                 .from('portfolio')
                 .upload(fileName, file, { upsert: true })
 
-            if (uploadError) throw new Error(`อัพโหลดไม่สำเร็จ: ${uploadError.message}`)
+            if (uploadError) throw new Error(uploadError.message)
 
-            const { data: { publicUrl } } = supabase.storage
-                .from('portfolio')
-                .getPublicUrl(fileName)
+            const {
+                data: { publicUrl },
+            } = supabase.storage.from('portfolio').getPublicUrl(fileName)
 
-            handleChange(index, field, publicUrl)
-            setMessage(t('admin.success'))
-        } catch (error: any) {
-            console.error(error)
-            setMessage(t('admin.error'))
-            maybeShowProblemNotice(error?.message || '')
+            handleChange(localKey, field, publicUrl)
+            setStatus({
+                type: 'success',
+                text:
+                    locale === 'en'
+                        ? 'Media uploaded. Click Save All Changes to persist.'
+                        : 'อัปโหลดไฟล์แล้ว กดบันทึกทั้งหมดเพื่อยืนยัน',
+            })
+        } catch (error) {
+            const msg = error instanceof Error ? error.message : ''
+            setStatus({
+                type: 'error',
+                text: `${t('admin.error')}${msg ? `: ${msg}` : ''}`,
+            })
+            maybeShowProblemNotice(msg)
         } finally {
-            setLoading(false)
+            setUploadingKey(null)
+            e.target.value = ''
         }
     }
 
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault()
-        setLoading(true)
-        setMessage('')
+        setSaving(true)
+        setStatus(null)
 
         try {
-            const supabase = createClient()
             const validationError = validateProjects()
             if (validationError) throw new Error(validationError)
 
-            const mapProjectPayload = (p: Partial<Project>, index: number) => ({
+            const supabase = createClient()
+
+            const normalizedProjects = projects.map((p, index) => ({
                 id: p.id,
-                title: p.title || '',
-                title_en: p.title_en || '',
+                title: p.title?.trim() || '',
+                title_en: p.title_en?.trim() || '',
                 category: resolveProjectCategory(p),
-                subtitle: p.subtitle || '',
-                subtitle_en: p.subtitle_en || '',
-                description: p.description || '',
-                description_en: p.description_en || '',
-                icon: p.icon || '📦',
+                subtitle: p.subtitle?.trim() || '',
+                subtitle_en: p.subtitle_en?.trim() || '',
+                description: p.description?.trim() || '',
+                description_en: p.description_en?.trim() || '',
+                icon: p.icon?.trim() || '📦',
                 image_url: p.image_url || null,
                 video_url: p.video_url || null,
                 linked_tech_items: Array.from(new Set(p.linked_tech_items || [])),
                 tags: p.tags || [],
-                link_url: p.link_url || null,
-                sort_order: index + 1
-            })
+                link_url: p.link_url?.trim() || null,
+                sort_order: index + 1,
+            }))
 
-            const normalizedProjects = projects.map((p, index) => mapProjectPayload(p, index))
+            const existingRows = normalizedProjects.filter(
+                (p): p is typeof p & { id: string } => typeof p.id === 'string' && p.id.length > 0
+            )
+            if (existingRows.length > 0) {
+                const { error: upsertError } = await supabase
+                    .from('portfolio_projects')
+                    .upsert(existingRows, { onConflict: 'id' })
+                if (upsertError) throw upsertError
+            }
 
-            // 1) Delete only removed rows
-            const initialIds = initialProjects.map(p => p.id)
-            const currentIds = normalizedProjects
-                .map(p => p.id)
-                .filter((id): id is string => typeof id === 'string' && id.length > 0)
-            const removedIds = initialIds.filter(id => !currentIds.includes(id))
+            const newRows = normalizedProjects
+                .filter((p) => !p.id)
+                .map(({ id: _unused, ...rest }) => rest)
+            if (newRows.length > 0) {
+                const { error: insertError } = await supabase
+                    .from('portfolio_projects')
+                    .insert(newRows)
+                if (insertError) throw insertError
+            }
+
+            const currentIds = existingRows.map((p) => p.id)
+            const removedIds = initialProjects
+                .map((p) => p.id)
+                .filter((id) => !currentIds.includes(id))
 
             if (removedIds.length > 0) {
                 const { error: deleteError } = await supabase
@@ -280,414 +350,520 @@ Measurable Impact: 1)  2)  3)`
                 if (deleteError) throw deleteError
             }
 
-            // 2) Upsert existing rows by id
-            const existingRows = normalizedProjects
-                .filter(p => typeof p.id === 'string' && p.id.length > 0)
-                .map(({ id, ...rest }) => ({ id, ...rest }))
-
-            if (existingRows.length > 0) {
-                const { error: upsertError } = await supabase
-                    .from('portfolio_projects')
-                    .upsert(existingRows, { onConflict: 'id' })
-                if (upsertError) throw upsertError
-            }
-
-            // 3) Insert brand new rows
-            const newRows = normalizedProjects
-                .filter(p => !p.id)
-                .map(({ id: _id, ...rest }) => rest)
-
-            if (newRows.length > 0) {
-                const { error: insertError } = await supabase
-                    .from('portfolio_projects')
-                    .insert(newRows)
-                if (insertError) throw insertError
-            }
-
-            // Log the update
             await logAudit({
                 action: 'UPDATE',
                 tableName: 'portfolio_projects',
                 newData: { projects: normalizedProjects },
-                userEmail: userEmail
+                userEmail,
             })
 
-            setMessage(t('admin.success'))
+            setStatus({ type: 'success', text: t('admin.success') })
             router.refresh()
-        } catch (error: any) {
-            console.error(error)
-            setMessage(`${t('admin.error')}: ${error.message || ''}`)
-            maybeShowProblemNotice(error?.message || '')
+        } catch (error) {
+            const msg = error instanceof Error ? error.message : ''
+            setStatus({
+                type: 'error',
+                text: `${t('admin.error')}${msg ? `: ${msg}` : ''}`,
+            })
+            maybeShowProblemNotice(msg)
         } finally {
-            setLoading(false)
+            setSaving(false)
         }
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-8">
+        <form onSubmit={handleSubmit} className="space-y-6">
             {showMigrationNotice && (
-                <div className="fixed inset-0 z-[110] pointer-events-none">
-                    <div className="absolute inset-0 bg-black/10 backdrop-blur-[1px]"></div>
-                    <div className="absolute top-6 left-1/2 -translate-x-1/2 w-[min(92vw,760px)] pointer-events-none">
-                        <div className="rounded-3xl border border-sky-400/25 bg-[rgba(10,20,45,0.88)] backdrop-blur-xl shadow-[0_24px_60px_rgba(0,0,0,0.35)] overflow-hidden">
-                            <div className="h-1 bg-gradient-to-r from-sky-400/0 via-sky-400/90 to-cyan-300/0"></div>
-                            <div className="px-5 py-4 sm:px-6 sm:py-5">
-                                <div className="flex items-start gap-3">
-                                    <div className="w-10 h-10 rounded-2xl bg-sky-400/10 border border-sky-300/20 flex items-center justify-center text-lg text-sky-200 shrink-0">
-                                        i
-                                    </div>
-                                    <div className="min-w-0">
-                                        <p className="text-sm sm:text-base font-bold text-white">
-                                            {locale === 'en' ? 'Database setup issue detected' : 'ตรวจพบปัญหาการตั้งค่าฐานข้อมูล'}
-                                        </p>
-                                        <p className="mt-1 text-xs sm:text-sm leading-relaxed text-sky-100/90">
-                                            {locale === 'en'
-                                                ? 'A project save error suggests the new database fields are not ready yet. Run `portfolio_projects_add_category.sql` and `portfolio_projects_add_linked_tech_items.sql` once in Supabase SQL Editor.'
-                                                : 'การบันทึกโปรเจกต์มีปัญหา ซึ่งมักเกิดจากฐานข้อมูลยังไม่ได้เพิ่ม field ใหม่ ให้รัน `portfolio_projects_add_category.sql` และ `portfolio_projects_add_linked_tech_items.sql` ใน Supabase SQL Editor อย่างละ 1 ครั้ง'}
-                                        </p>
-                                        <p className="mt-2 text-[11px] sm:text-xs text-sky-200/80">
-                                            {locale === 'en'
-                                                ? 'This popup will fade in 5 seconds, or click anywhere to dismiss.'
-                                                : 'popup นี้จะหายอัตโนมัติใน 5 วินาที หรือคลิกตรงไหนก็ได้เพื่อปิด'}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[110] w-[min(92vw,720px)]">
+                    <div
+                        role="alert"
+                        className="rounded-2xl border border-sky-400/30 bg-[#0b1530]/95 backdrop-blur-xl shadow-2xl p-5"
+                    >
+                        <p className="text-sm sm:text-base font-bold text-white">
+                            {locale === 'en' ? 'Database schema update needed' : 'ตรวจพบว่าฐานข้อมูลยังขาดคอลัมน์ใหม่'}
+                        </p>
+                        <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-sky-100/90">
+                            {locale === 'en'
+                                ? 'Run portfolio_projects_add_category.sql and portfolio_projects_add_linked_tech_items.sql once in Supabase SQL Editor.'
+                                : 'กรุณารันไฟล์ portfolio_projects_add_category.sql และ portfolio_projects_add_linked_tech_items.sql ใน Supabase SQL Editor อย่างละ 1 ครั้ง'}
+                        </p>
                     </div>
                 </div>
             )}
 
-            <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold">{t('admin.projects.title')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-bold text-white">{t('admin.projects.title')}</h2>
                 <button
                     type="button"
                     onClick={addProject}
                     className="admin-button admin-button-secondary text-sm"
                 >
-                    {t('admin.add_project')}
+                    <PlusIcon className="w-4 h-4" />
+                    <span>{t('admin.add_project')}</span>
                 </button>
             </div>
 
-            {message && (
-                <div className={`p-4 rounded-lg text-sm ${message.toLowerCase().includes('success') || message.includes('สำเร็จ') ? 'bg-green-500/10 border border-green-500/30 text-green-400' : 'bg-red-500/10 border border-red-500/30 text-red-400'}`}>
-                    {message}
+            {status && (
+                <div
+                    role={status.type === 'error' ? 'alert' : 'status'}
+                    className={`p-4 rounded-xl text-sm font-semibold border ${
+                        status.type === 'success'
+                            ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
+                            : 'bg-red-500/10 border-red-400/30 text-red-300'
+                    }`}
+                >
+                    {status.text}
                 </div>
             )}
 
-            <div className="space-y-12">
-                {projects.map((project, index) => (
-                    <div key={index} className="p-8 bg-[var(--bg-glass)] border border-[var(--border-glass)] rounded-2xl relative group/card">
-                        <div className="absolute -top-4 -left-4 w-12 h-12 bg-[var(--accent-primary)]/10 rounded-xl flex items-center justify-center font-bold text-lg border border-[var(--accent-primary)]/20 shadow-xl">
-                            {index + 1}
-                        </div>
+            <div className="space-y-6">
+                {projects.map((project, index) => {
+                    const resolvedCategory = resolveProjectCategory(project)
+                    const categoryMeta = getProjectCategoryMeta(resolvedCategory, locale)
+                    const isExpanded = Boolean(expandedKeys[project._localKey])
+                    const imageUploading = uploadingKey === `${project._localKey}-image_url`
+                    const videoUploading = uploadingKey === `${project._localKey}-video_url`
 
-                        <div className="flex items-center justify-between mb-6">
-                            <button
-                                type="button"
-                                onClick={() => toggleProjectExpand(index)}
-                                className="lg:hidden min-h-11 px-4 py-2 bg-white/5 border border-white/10 text-sm font-semibold rounded-xl text-[var(--text-secondary)] hover:text-white transition-colors"
-                            >
-                                {expandedProjects[index]
-                                    ? (locale === 'en' ? 'Collapse section' : 'ย่อหัวข้อนี้')
-                                    : (locale === 'en' ? 'Expand section' : 'ขยายหัวข้อนี้')}
-                            </button>
-
-                            <div className="text-xs text-[var(--text-muted)] truncate max-w-[55%] lg:max-w-[65%]">
-                                <div className="font-semibold truncate">
-                                    {(locale === 'en' ? (project.title_en || project.title) : (project.title || project.title_en)) || (locale === 'en' ? 'Untitled Project' : 'ยังไม่มีชื่อโปรเจกต์')}
+                    return (
+                        <div
+                            key={project._localKey}
+                            className="p-5 sm:p-6 bg-white/[0.03] border border-white/10 rounded-2xl relative"
+                        >
+                            {/* Card Header */}
+                            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center font-bold text-sm text-indigo-200 shrink-0 tabular-nums">
+                                        {index + 1}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="font-bold text-white text-sm sm:text-base truncate">
+                                            {(locale === 'en'
+                                                ? project.title_en || project.title
+                                                : project.title || project.title_en) ||
+                                                (locale === 'en' ? 'Untitled Project' : 'ยังไม่มีชื่อโปรเจกต์')}
+                                        </p>
+                                        <span className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-300">
+                                            <CategoryIcon category={resolvedCategory} className="w-3.5 h-3.5 text-[var(--accent-tertiary)]" />
+                                            <span>{categoryMeta.label}</span>
+                                        </span>
+                                    </div>
                                 </div>
-                                <div className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] tracking-[0.18em] uppercase">
-                                    <span>{getProjectCategoryMeta(resolveProjectCategory(project), locale).icon}</span>
-                                    <span>{getProjectCategoryMeta(resolveProjectCategory(project), locale).label}</span>
-                                </div>
-                            </div>
 
-                            {projects.length > 1 && (
-                                <button
-                                    type="button"
-                                    onClick={() => removeProject(index)}
-                                    className="min-h-11 px-4 py-2 bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 rounded-xl text-sm font-bold transition-all"
-                                >
-                                    ลบชุดนี้
-                                </button>
-                            )}
-                        </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleProjectExpand(project._localKey)}
+                                        aria-expanded={isExpanded}
+                                        className="min-h-[38px] px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 transition-colors cursor-pointer"
+                                    >
+                                        {isExpanded
+                                            ? locale === 'en' ? 'Collapse' : 'ย่อลง'
+                                            : locale === 'en' ? 'Edit details' : 'เปิดแก้ไข'}
+                                    </button>
 
-                        <div className={expandedProjects[index] ? 'block' : 'hidden lg:block'}>
-                            {/* Media Upload Section */}
-                            <div className="grid md:grid-cols-2 gap-8 mb-8 p-8 bg-white/5 rounded-2xl border border-white/5">
-                            <div className="admin-grid-item">
-                                <label className="admin-label text-[var(--accent-primary)]">Project Image / Thumbnail</label>
-                                <div className="flex items-center gap-6">
-                                    <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-white/5 border border-dashed border-white/20 flex items-center justify-center">
-                                        {project.image_url ? (
-                                            <img src={project.image_url} alt="Project" className="w-full h-full object-cover" />
+                                    {projects.length > 1 &&
+                                        (pendingDeleteKey === project._localKey ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => confirmRemoveProject(project._localKey)}
+                                                    className="min-h-[38px] px-3 rounded-xl bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
+                                                >
+                                                    {locale === 'en' ? 'Confirm' : 'ยืนยันลบ'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPendingDeleteKey(null)}
+                                                    className="min-h-[38px] px-3 rounded-xl bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
+                                                >
+                                                    {locale === 'en' ? 'Cancel' : 'ยกเลิก'}
+                                                </button>
+                                            </>
                                         ) : (
-                                            <span className="text-2xl">🖼️</span>
-                                        )}
-                                    </div>
-                                    <div className="flex-1">
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            id={`image-upload-${index}`}
-                                            className="hidden"
-                                            onChange={(e) => handleMediaUpload(index, 'image_url', e)}
-                                        />
-                                        <label htmlFor={`image-upload-${index}`} className="admin-button admin-button-secondary text-xs cursor-pointer block text-center">
-                                            {loading ? '...' : 'อัพโหลดรูปภาพ'}
-                                        </label>
-                                        {project.image_url && (
-                                            <button type="button" onClick={() => handleChange(index, 'image_url', '')} className="min-h-11 px-3 mt-2 rounded-xl border border-red-500/20 bg-red-500/10 text-sm font-semibold text-red-400 hover:bg-red-500/20 transition-colors">เอาออก</button>
-                                        )}
-                                    </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPendingDeleteKey(project._localKey)}
+                                                className="min-h-[38px] px-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                            >
+                                                <TrashIcon className="w-3.5 h-3.5" />
+                                                <span>{locale === 'en' ? 'Remove' : 'ลบ'}</span>
+                                            </button>
+                                        ))}
                                 </div>
                             </div>
 
-                            <div className="admin-grid-item">
-                                <label className="admin-label text-[var(--accent-secondary)]">Project Video (Optional)</label>
-                                <div className="flex items-center gap-6">
-                                    <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-white/5 border border-dashed border-white/20 flex items-center justify-center">
-                                        {project.video_url ? (
-                                            <span className="text-2xl">📹</span>
-                                        ) : (
-                                            <span className="text-2xl">🎥</span>
-                                        )}
-                                    </div>
-                                    <div className="flex-1">
-                                        <input
-                                            type="file"
-                                            accept="video/*"
-                                            id={`video-upload-${index}`}
-                                            className="hidden"
-                                            onChange={(e) => handleMediaUpload(index, 'video_url', e)}
-                                        />
-                                        <label htmlFor={`video-upload-${index}`} className="admin-button admin-button-secondary text-xs cursor-pointer block text-center">
-                                            {loading ? '...' : 'อัพโหลดวิดีโอ'}
-                                        </label>
-                                        {project.video_url && (
-                                            <button type="button" onClick={() => handleChange(index, 'video_url', '')} className="min-h-11 px-3 mt-2 rounded-xl border border-red-500/20 bg-red-500/10 text-sm font-semibold text-red-400 hover:bg-red-500/20 transition-colors">เอาออก</button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                            </div>
-
-                            <div className="grid md:grid-cols-3 gap-8 mb-10">
-                            <div className="admin-grid-item">
-                                <label className="admin-label">Icon (Emoji)</label>
-                                <input
-                                    type="text"
-                                    value={project.icon || ''}
-                                    onChange={(e) => handleChange(index, 'icon', e.target.value)}
-                                    className="admin-input text-center text-2xl"
-                                    placeholder="🚀"
-                                />
-                            </div>
-                            <div className="admin-grid-item">
-                                <label className="admin-label">{locale === 'en' ? 'Project Category' : 'หมวดโปรเจกต์'}</label>
-                                <select
-                                    value={project.category || resolveProjectCategory(project)}
-                                    onChange={(e) => handleChange(index, 'category', e.target.value)}
-                                    className="admin-input"
-                                >
-                                    {PROJECT_CATEGORY_OPTIONS.map((category) => {
-                                        const meta = getProjectCategoryMeta(category, locale)
-                                        return (
-                                            <option key={category} value={category}>
-                                                {meta.icon} {meta.label}
-                                            </option>
-                                        )
-                                    })}
-                                </select>
-                                <p className="text-[11px] text-[var(--text-muted)] mt-2">
-                                    {getProjectCategoryMeta(resolveProjectCategory(project), locale).capability}
-                                </p>
-                            </div>
-                            <div className="admin-grid-item">
-                                <label className="admin-label">Link URL / View Details</label>
-                                <input
-                                    type="url"
-                                    value={project.link_url || ''}
-                                    onChange={(e) => handleChange(index, 'link_url', e.target.value)}
-                                    className="admin-input"
-                                    placeholder="https://your-project-link.com"
-                                />
-                            </div>
-                            </div>
-
-                            <div className="grid md:grid-cols-2 gap-10 mb-8 pt-8 border-t border-white/5">
-                            {/* Thai Content */}
-                            <div className="space-y-6">
-                                <h4 className="admin-section-header text-[var(--accent-primary)]">🇹🇭 Thai Content</h4>
-                                <div className="admin-grid-item">
-                                    <label className="admin-label">Project Title (TH)</label>
-                                    <input
-                                        type="text"
-                                        value={project.title || ''}
-                                        onChange={(e) => handleChange(index, 'title', e.target.value)}
-                                        className="admin-input"
-                                        placeholder="ชื่อโปรเจคภาษาไทย"
-                                        required
-                                    />
-                                </div>
-                                <div className="admin-grid-item">
-                                    <label className="admin-label">Subtitle (TH)</label>
-                                    <input
-                                        type="text"
-                                        value={project.subtitle || ''}
-                                        onChange={(e) => handleChange(index, 'subtitle', e.target.value)}
-                                        className="admin-input"
-                                        placeholder="คำอธิบายสั้นๆ ภาษาไทย"
-                                    />
-                                </div>
-                                <div className="admin-grid-item">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <label className="admin-label !mb-0">Description (TH)</label>
-                                        <button
-                                            type="button"
-                                            onClick={() => applyDescriptionTemplate(index, 'th')}
-                                            className="min-h-10 px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm font-semibold text-[var(--text-secondary)] transition-colors"
-                                        >
-                                            ใช้ Template
-                                        </button>
-                                    </div>
-                                    <textarea
-                                        value={project.description || ''}
-                                        onChange={(e) => handleChange(index, 'description', e.target.value)}
-                                        className="admin-input resize-none"
-                                        rows={6}
-                                        placeholder="ใส่ตามรูปแบบ: ปัญหา / แก้ปัญหาด้วย / วัดผลได้"
-                                    />
-                                    <p className="text-[11px] text-[var(--text-muted)]">
-                                        แนะนำให้เขียนเป็น 3 บล็อกเพื่อให้หน้า Portfolio อ่านเข้าใจง่ายบนมือถือ
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* English Content */}
-                            <div className="space-y-6">
-                                <h4 className="admin-section-header text-[var(--accent-secondary)]">🇺🇸 English Content</h4>
-                                <div className="admin-grid-item">
-                                    <label className="admin-label">Project Title (EN)</label>
-                                    <input
-                                        type="text"
-                                        value={project.title_en || ''}
-                                        onChange={(e) => handleChange(index, 'title_en', e.target.value)}
-                                        className="admin-input"
-                                        placeholder="Project Title in English"
-                                    />
-                                </div>
-                                <div className="admin-grid-item">
-                                    <label className="admin-label">Subtitle (EN)</label>
-                                    <input
-                                        type="text"
-                                        value={project.subtitle_en || ''}
-                                        onChange={(e) => handleChange(index, 'subtitle_en', e.target.value)}
-                                        className="admin-input"
-                                        placeholder="Short subtitle in English"
-                                    />
-                                </div>
-                                <div className="admin-grid-item">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <label className="admin-label !mb-0">Description (EN)</label>
-                                        <button
-                                            type="button"
-                                            onClick={() => applyDescriptionTemplate(index, 'en')}
-                                            className="min-h-10 px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm font-semibold text-[var(--text-secondary)] transition-colors"
-                                        >
-                                            Use Template
-                                        </button>
-                                    </div>
-                                    <textarea
-                                        value={project.description_en || ''}
-                                        onChange={(e) => handleChange(index, 'description_en', e.target.value)}
-                                        className="admin-input resize-none"
-                                        rows={6}
-                                        placeholder="Use format: Problem / Solution / Measurable Impact"
-                                    />
-                                    <p className="text-[11px] text-[var(--text-muted)]">
-                                        Keep each part concise for better readability on phone and laptop screens.
-                                    </p>
-                                </div>
-                            </div>
-                            </div>
-
-                            <div className="pt-8 border-t border-white/5 admin-grid-item">
-                            <label className="admin-label">Tags (คั่นด้วย ,)</label>
-                            <input
-                                type="text"
-                                value={project.tags?.join(', ') || ''}
-                                onChange={(e) => handleTagsChange(index, e.target.value)}
-                                className="admin-input"
-                                placeholder="AI Integration, Next.js, Automation"
-                            />
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                                {locale === 'en'
-                                    ? 'Tip: keep 3-6 focused tags so users scan your project faster.'
-                                    : 'แนะนำ 3-6 แท็กที่ตรงประเด็น เพื่อให้คนดูสแกนเข้าใจเร็ว'}
-                            </p>
-                            </div>
-
-                            <div className="pt-8 border-t border-white/5 admin-grid-item">
-                            <div className="flex items-center justify-between gap-3 mb-4">
-                                <label className="admin-label !mb-0">
-                                    {locale === 'en' ? 'Linked Tech Items' : 'Tech ที่เชื่อมกับโปรเจกต์'}
-                                </label>
-                                <span className="text-[11px] text-[var(--text-muted)]">
-                                    {locale === 'en'
-                                        ? `${(project.linked_tech_items || []).length} selected`
-                                        : `เลือกแล้ว ${(project.linked_tech_items || []).length} รายการ`}
-                                </span>
-                            </div>
-
-                            {groupedTechItems.length === 0 ? (
-                                <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[var(--text-muted)]">
-                                    {locale === 'en'
-                                        ? 'Add Tech Stack items first, then you can link them to projects here.'
-                                        : 'เพิ่มรายการใน Tech Stack ก่อน แล้วจึงค่อยเชื่อมกับโปรเจกต์ในส่วนนี้'}
-                                </div>
-                            ) : (
-                                <div className="space-y-5">
-                                    {groupedTechItems.map((group) => (
-                                        <div key={group.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                                            <div className="flex items-center gap-2 mb-3 text-sm font-semibold text-[var(--text-primary)]">
-                                                <span>{group.icon}</span>
-                                                <span>{locale === 'en' ? (group.category_en || group.category) : (group.category || group.category_en)}</span>
-                                            </div>
-                                            <div className="flex flex-wrap gap-2">
-                                                {group.items.map((item) => {
-                                                    const isSelected = (project.linked_tech_items || []).includes(item)
-                                                    return (
+                            {isExpanded && (
+                                <div className="space-y-6 pt-4 border-t border-white/[0.08]">
+                                    {/* Media Upload */}
+                                    <div className="grid md:grid-cols-2 gap-5 p-5 bg-white/[0.025] rounded-2xl border border-white/[0.08]">
+                                        <div className="admin-grid-item">
+                                            <label className="admin-label text-indigo-300">
+                                                Project Image / Thumbnail (Max 5 MB)
+                                            </label>
+                                            <div className="flex items-center gap-4">
+                                                <div className="relative w-24 h-16 rounded-xl overflow-hidden bg-white/[0.05] border border-dashed border-white/20 flex items-center justify-center shrink-0">
+                                                    {project.image_url ? (
+                                                        <img
+                                                            src={project.image_url}
+                                                            alt={project.title || 'Project thumbnail'}
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    ) : (
+                                                        <span className="text-xs text-[var(--text-muted)]">16:10</span>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        id={`image-upload-${project._localKey}`}
+                                                        className="hidden"
+                                                        disabled={imageUploading}
+                                                        onChange={(e) =>
+                                                            handleMediaUpload(project._localKey, 'image_url', e)
+                                                        }
+                                                    />
+                                                    <label
+                                                        htmlFor={`image-upload-${project._localKey}`}
+                                                        className="admin-button admin-button-secondary text-xs cursor-pointer"
+                                                    >
+                                                        {imageUploading
+                                                            ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
+                                                            : locale === 'en' ? 'Upload Image' : 'อัปโหลดรูปภาพ'}
+                                                    </label>
+                                                    {project.image_url && (
                                                         <button
-                                                            key={`${group.id}-${item}`}
                                                             type="button"
-                                                            onClick={() => handleLinkedTechToggle(index, item)}
-                                                            className={`min-h-10 px-3 py-2 rounded-xl border text-xs font-semibold transition-all ${
-                                                                isSelected
-                                                                    ? 'bg-[var(--accent-primary)]/15 border-[var(--accent-primary)]/40 text-white shadow-[0_0_18px_rgba(99,102,241,0.16)]'
-                                                                    : 'bg-white/5 border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-[var(--accent-primary)]/30'
-                                                            }`}
+                                                            onClick={() => handleChange(project._localKey, 'image_url', '')}
+                                                            className="min-h-[42px] px-3 rounded-xl border border-red-500/25 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
                                                         >
-                                                            {item}
+                                                            {locale === 'en' ? 'Clear' : 'เอาออก'}
                                                         </button>
-                                                    )
-                                                })}
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
-                                    ))}
+
+                                        <div className="admin-grid-item">
+                                            <label className="admin-label text-violet-300">
+                                                Project Video (Optional, Max 25 MB)
+                                            </label>
+                                            <div className="flex items-center gap-4">
+                                                <div className="relative w-24 h-16 rounded-xl overflow-hidden bg-white/[0.05] border border-dashed border-white/20 flex items-center justify-center shrink-0">
+                                                    <span className="text-xs font-semibold text-slate-300">
+                                                        {project.video_url ? 'MP4 Ready' : 'No Video'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <input
+                                                        type="file"
+                                                        accept="video/*"
+                                                        id={`video-upload-${project._localKey}`}
+                                                        className="hidden"
+                                                        disabled={videoUploading}
+                                                        onChange={(e) =>
+                                                            handleMediaUpload(project._localKey, 'video_url', e)
+                                                        }
+                                                    />
+                                                    <label
+                                                        htmlFor={`video-upload-${project._localKey}`}
+                                                        className="admin-button admin-button-secondary text-xs cursor-pointer"
+                                                    >
+                                                        {videoUploading
+                                                            ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
+                                                            : locale === 'en' ? 'Upload Video' : 'อัปโหลดวิดีโอ'}
+                                                    </label>
+                                                    {project.video_url && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleChange(project._localKey, 'video_url', '')}
+                                                            className="min-h-[42px] px-3 rounded-xl border border-red-500/25 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
+                                                        >
+                                                            {locale === 'en' ? 'Clear' : 'เอาออก'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Category, Icon, Link */}
+                                    <div className="grid md:grid-cols-3 gap-5">
+                                        <div className="admin-grid-item">
+                                            <label htmlFor={`proj-cat-${project._localKey}`} className="admin-label">
+                                                {locale === 'en' ? 'Project Category' : 'หมวดโปรเจกต์'}
+                                            </label>
+                                            <select
+                                                id={`proj-cat-${project._localKey}`}
+                                                value={resolvedCategory}
+                                                onChange={(e) =>
+                                                    handleChange(project._localKey, 'category', e.target.value)
+                                                }
+                                                className="admin-input"
+                                            >
+                                                {PROJECT_CATEGORY_OPTIONS.map((category) => {
+                                                    const meta = getProjectCategoryMeta(category, locale)
+                                                    return (
+                                                        <option key={category} value={category}>
+                                                            {meta.label}
+                                                        </option>
+                                                    )
+                                                })}
+                                            </select>
+                                            <p className="text-xs text-[var(--text-muted)]">
+                                                {categoryMeta.capability}
+                                            </p>
+                                        </div>
+
+                                        <div className="admin-grid-item">
+                                            <label htmlFor={`proj-url-${project._localKey}`} className="admin-label">
+                                                Live Project URL
+                                            </label>
+                                            <input
+                                                id={`proj-url-${project._localKey}`}
+                                                type="url"
+                                                value={project.link_url || ''}
+                                                onChange={(e) =>
+                                                    handleChange(project._localKey, 'link_url', e.target.value)
+                                                }
+                                                className="admin-input"
+                                                placeholder="https://your-project-link.com"
+                                            />
+                                        </div>
+
+                                        <div className="admin-grid-item">
+                                            <label htmlFor={`proj-icon-${project._localKey}`} className="admin-label">
+                                                Fallback Icon
+                                            </label>
+                                            <input
+                                                id={`proj-icon-${project._localKey}`}
+                                                type="text"
+                                                value={project.icon || ''}
+                                                onChange={(e) =>
+                                                    handleChange(project._localKey, 'icon', e.target.value)
+                                                }
+                                                className="admin-input text-center text-xl"
+                                                placeholder="🚀"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Bilingual Content */}
+                                    <div className="grid md:grid-cols-2 gap-6 pt-5 border-t border-white/[0.08]">
+                                        <div className="space-y-4">
+                                            <h4 className="admin-section-header text-indigo-300">
+                                                {t('admin.content.thai')}
+                                            </h4>
+                                            <div className="admin-grid-item">
+                                                <label htmlFor={`proj-title-th-${project._localKey}`} className="admin-label">
+                                                    Project Title (TH) *
+                                                </label>
+                                                <input
+                                                    id={`proj-title-th-${project._localKey}`}
+                                                    type="text"
+                                                    value={project.title || ''}
+                                                    onChange={(e) =>
+                                                        handleChange(project._localKey, 'title', e.target.value)
+                                                    }
+                                                    className="admin-input"
+                                                    placeholder="ชื่อโปรเจกต์ภาษาไทย"
+                                                    required
+                                                />
+                                            </div>
+                                            <div className="admin-grid-item">
+                                                <label htmlFor={`proj-sub-th-${project._localKey}`} className="admin-label">
+                                                    Subtitle (TH)
+                                                </label>
+                                                <input
+                                                    id={`proj-sub-th-${project._localKey}`}
+                                                    type="text"
+                                                    value={project.subtitle || ''}
+                                                    onChange={(e) =>
+                                                        handleChange(project._localKey, 'subtitle', e.target.value)
+                                                    }
+                                                    className="admin-input"
+                                                    placeholder="คำอธิบายสั้น ๆ ภาษาไทย"
+                                                />
+                                            </div>
+                                            <div className="admin-grid-item">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <label htmlFor={`proj-desc-th-${project._localKey}`} className="admin-label mb-0">
+                                                        Description (TH) *
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => applyDescriptionTemplate(project._localKey, 'th')}
+                                                        className="px-3 py-1 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/10 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
+                                                    >
+                                                        ใช้ Template
+                                                    </button>
+                                                </div>
+                                                <textarea
+                                                    id={`proj-desc-th-${project._localKey}`}
+                                                    value={project.description || ''}
+                                                    onChange={(e) =>
+                                                        handleChange(project._localKey, 'description', e.target.value)
+                                                    }
+                                                    className="admin-input resize-y"
+                                                    rows={6}
+                                                    placeholder="ใส่ตามรูปแบบ: ปัญหา: ... / แก้ปัญหาด้วย: ... / วัดผลได้: ..."
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-4">
+                                            <h4 className="admin-section-header text-violet-300">
+                                                {t('admin.content.english')}
+                                            </h4>
+                                            <div className="admin-grid-item">
+                                                <label htmlFor={`proj-title-en-${project._localKey}`} className="admin-label">
+                                                    Project Title (EN)
+                                                </label>
+                                                <input
+                                                    id={`proj-title-en-${project._localKey}`}
+                                                    type="text"
+                                                    value={project.title_en || ''}
+                                                    onChange={(e) =>
+                                                        handleChange(project._localKey, 'title_en', e.target.value)
+                                                    }
+                                                    className="admin-input"
+                                                    placeholder="Project Title in English"
+                                                />
+                                            </div>
+                                            <div className="admin-grid-item">
+                                                <label htmlFor={`proj-sub-en-${project._localKey}`} className="admin-label">
+                                                    Subtitle (EN)
+                                                </label>
+                                                <input
+                                                    id={`proj-sub-en-${project._localKey}`}
+                                                    type="text"
+                                                    value={project.subtitle_en || ''}
+                                                    onChange={(e) =>
+                                                        handleChange(project._localKey, 'subtitle_en', e.target.value)
+                                                    }
+                                                    className="admin-input"
+                                                    placeholder="Short subtitle in English"
+                                                />
+                                            </div>
+                                            <div className="admin-grid-item">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <label htmlFor={`proj-desc-en-${project._localKey}`} className="admin-label mb-0">
+                                                        Description (EN)
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => applyDescriptionTemplate(project._localKey, 'en')}
+                                                        className="px-3 py-1 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/10 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
+                                                    >
+                                                        Use Template
+                                                    </button>
+                                                </div>
+                                                <textarea
+                                                    id={`proj-desc-en-${project._localKey}`}
+                                                    value={project.description_en || ''}
+                                                    onChange={(e) =>
+                                                        handleChange(project._localKey, 'description_en', e.target.value)
+                                                    }
+                                                    className="admin-input resize-y"
+                                                    rows={6}
+                                                    placeholder="Use format: Problem: ... / Solution: ... / Measurable Impact: ..."
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Tags */}
+                                    <div className="pt-5 border-t border-white/[0.08] admin-grid-item">
+                                        <label htmlFor={`proj-tags-${project._localKey}`} className="admin-label">
+                                            {locale === 'en' ? 'Tags (comma separated, 1–6 tags) *' : 'แท็ก (คั่นด้วย , สูงสุด 6 รายการ) *'}
+                                        </label>
+                                        <input
+                                            id={`proj-tags-${project._localKey}`}
+                                            type="text"
+                                            value={project.tags?.join(', ') || ''}
+                                            onChange={(e) => handleTagsChange(project._localKey, e.target.value)}
+                                            className="admin-input"
+                                            placeholder="Next.js, Supabase, Automation"
+                                        />
+                                    </div>
+
+                                    {/* Linked Tech Items */}
+                                    <div className="pt-5 border-t border-white/[0.08] space-y-3">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <span className="admin-label mb-0">
+                                                {locale === 'en' ? 'Linked Tech Items' : 'เทคโนโลยีที่เชื่อมกับโปรเจกต์'}
+                                            </span>
+                                            <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                                                {locale === 'en'
+                                                    ? `${(project.linked_tech_items || []).length} selected`
+                                                    : `เลือกแล้ว ${(project.linked_tech_items || []).length} รายการ`}
+                                            </span>
+                                        </div>
+
+                                        {groupedTechItems.length === 0 ? (
+                                            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-[var(--text-muted)]">
+                                                {locale === 'en'
+                                                    ? 'Add Tech Stack items first, then link them to projects here.'
+                                                    : 'เพิ่มรายการใน Tech Stack ก่อน แล้วค่อยกลับมาเชื่อมกับโปรเจกต์ในส่วนนี้'}
+                                            </div>
+                                        ) : (
+                                            <div className="grid sm:grid-cols-2 gap-3.5">
+                                                {groupedTechItems.map((group) => (
+                                                    <div
+                                                        key={group.id}
+                                                        className="rounded-xl border border-white/10 bg-white/[0.025] p-4"
+                                                    >
+                                                        <p className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">
+                                                            {locale === 'en'
+                                                                ? group.category_en || group.category
+                                                                : group.category || group.category_en}
+                                                        </p>
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {group.items.map((item) => {
+                                                                const isSelected = (
+                                                                    project.linked_tech_items || []
+                                                                ).includes(item)
+                                                                return (
+                                                                    <button
+                                                                        key={`${group.id}-${item}`}
+                                                                        type="button"
+                                                                        aria-pressed={isSelected}
+                                                                        onClick={() =>
+                                                                            handleLinkedTechToggle(
+                                                                                project._localKey,
+                                                                                item
+                                                                            )
+                                                                        }
+                                                                        className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                                                                            isSelected
+                                                                                ? 'bg-indigo-500/25 border-indigo-400/50 text-white'
+                                                                                : 'bg-white/[0.04] border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-white/25'
+                                                                        }`}
+                                                                    >
+                                                                        {item}
+                                                                    </button>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
-                            </div>
                         </div>
-                    </div>
-                ))}
+                    )
+                })}
             </div>
 
-            <div className="flex justify-end">
-                <button type="submit" disabled={loading} className="admin-button">
-                    {loading ? 'กำลังบันทึก...' : 'บันทึกทั้งหมด'}
+            <div className="flex justify-end pt-2">
+                <button
+                    type="submit"
+                    disabled={saving || Boolean(uploadingKey)}
+                    className="admin-button min-w-[200px]"
+                >
+                    {saving ? t('admin.loading') : t('admin.save_all')}
                 </button>
             </div>
         </form>

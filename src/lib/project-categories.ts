@@ -17,12 +17,12 @@ const PROJECT_CATEGORY_META: Record<ProjectCategory, CategoryMeta> = {
             en: 'Web App',
         },
         description: {
-            th: 'เว็บธุรกิจและระบบที่มีหลังบ้านสำหรับจัดการข้อมูลได้จริง',
-            en: 'Business-facing applications with maintainable admin workflows.',
+            th: 'เว็บธุรกิจพร้อมระบบหลังบ้านจัดการข้อมูลได้เอง',
+            en: 'Business web apps with self-managed admin panels.',
         },
         capability: {
-            th: 'Frontend + backend + admin panel สำหรับงานที่ใช้งานจริง',
-            en: 'Frontend, backend, and admin flows for real production use.',
+            th: 'หน้าเว็บ · หลังบ้าน · ขยายต่อได้',
+            en: 'Frontend · Backend · Admin',
         },
     },
     dashboard: {
@@ -32,12 +32,12 @@ const PROJECT_CATEGORY_META: Record<ProjectCategory, CategoryMeta> = {
             en: 'Dashboard',
         },
         description: {
-            th: 'หน้าดูข้อมูล KPI, monitoring และข้อมูล realtime เพื่อช่วยตัดสินใจ',
-            en: 'Realtime KPI, monitoring, and decision-support dashboards.',
+            th: 'หน้าจอสรุป KPI และสถานะระบบแบบเรียลไทม์',
+            en: 'Realtime KPI and system monitoring dashboards.',
         },
         capability: {
-            th: 'รวมข้อมูลหลายแหล่งให้อ่านง่ายและติดตามสถานะได้เร็วขึ้น',
-            en: 'A unified view across data sources for faster operational visibility.',
+            th: 'รวมข้อมูล · มอนิเตอร์ · ตัดสินใจไว',
+            en: 'KPIs · Live Status · Insights',
         },
     },
     ai_agent: {
@@ -47,12 +47,12 @@ const PROJECT_CATEGORY_META: Record<ProjectCategory, CategoryMeta> = {
             en: 'AI Agent',
         },
         description: {
-            th: 'ระบบแชตและผู้ช่วยอัจฉริยะที่ดึงข้อมูลจาก API หรือฐานความรู้มาตอบ',
-            en: 'Chat and assistant experiences powered by APIs and knowledge sources.',
+            th: 'ผู้ช่วยแชต AI ดึงข้อมูลธุรกิจมาตอบอัตโนมัติ',
+            en: 'AI assistants connected to APIs and business knowledge.',
         },
         capability: {
-            th: 'เชื่อม LLM, API และข้อมูลธุรกิจเพื่อช่วยตอบคำถามและทำงานแทนคน',
-            en: 'Connect LLMs, APIs, and business data to answer and assist automatically.',
+            th: 'แชต AI · เชื่อม API · ตอบแม่นยำ',
+            en: 'LLM · Knowledge · Auto-Reply',
         },
     },
     automation: {
@@ -62,12 +62,12 @@ const PROJECT_CATEGORY_META: Record<ProjectCategory, CategoryMeta> = {
             en: 'Automation',
         },
         description: {
-            th: 'workflow automation สำหรับลดงานซ้ำซ้อนและเชื่อมระบบหลังบ้านเข้าหากัน',
-            en: 'Workflow automation that connects systems and removes manual steps.',
+            th: 'เชื่อมระบบและแจ้งเตือนอัตโนมัติ ลดงานซ้ำซ้อน',
+            en: 'Automated workflows eliminating repetitive manual tasks.',
         },
         capability: {
-            th: 'เชื่อมฟอร์ม ข้อมูล และการแจ้งเตือนให้ทำงานต่อเนื่องแบบอัตโนมัติ',
-            en: 'Link forms, data, and notifications into reliable automated flows.',
+            th: 'เชื่อมระบบ · แจ้งเตือน · ลดงานมือ',
+            en: 'Sync · Alerts · Zero Manual Work',
         },
     },
 }
@@ -104,8 +104,8 @@ export function inferProjectCategory(project: Partial<Project>): ProjectCategory
         .toLowerCase()
 
     if (
-        /ai|agent|chat|assistant|llm|copilot|knowledge|rag|api/.test(combined)
-        && /chat|agent|assistant|llm|knowledge|rag/.test(combined)
+        /ai|agent|chat|assistant|llm|copilot|knowledge|rag|api/.test(combined) &&
+        /chat|agent|assistant|llm|knowledge|rag/.test(combined)
     ) {
         return 'ai_agent'
     }

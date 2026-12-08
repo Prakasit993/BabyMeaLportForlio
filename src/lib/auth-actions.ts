@@ -4,40 +4,51 @@ import { cookies } from 'next/headers'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-change-me'
+interface LoginResult {
+    success?: boolean
+    error?: string
+}
 
-export async function loginAction(formData: FormData) {
-    const email = (formData.get('email') as string).trim()
-    const password = formData.get('password') as string
+function getJwtSecret(): string | null {
+    return process.env.JWT_SECRET?.trim() || null
+}
 
-    const checkEmail = email.toLowerCase().trim()
-    const targetEmail = 'prakasit993@gmail.com'
-    const targetPassword = 'Prakasit2536@'
+export async function loginAction(formData: FormData): Promise<LoginResult> {
+    const rawEmail = formData.get('email')
+    const rawPassword = formData.get('password')
 
-    if (checkEmail !== targetEmail) {
-        return {
-            error: `อีเมลไม่ตรงกับในระบบ`,
-            details: `คุณพิมพ์: "${checkEmail}" | อีเมลที่ถูกต้องคือ: "${targetEmail}"`
-        }
+    if (typeof rawEmail !== 'string' || typeof rawPassword !== 'string') {
+        return { error: 'กรุณากรอกอีเมลและรหัสผ่านให้ครบถ้วน' }
     }
 
-    if (password !== targetPassword) {
-        return {
-            error: 'รหัสผ่านไม่ถูกต้อง',
-            details: 'กรุณาตรวจสอบตัวเล็ก-ใหญ่ และอักขระพิเศษ'
-        }
+    const email = rawEmail.trim().toLowerCase()
+    const password = rawPassword
+
+    const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+    const configuredHash = process.env.ADMIN_PASSWORD_HASH?.trim()
+    const jwtSecret = getJwtSecret()
+
+    if (!configuredEmail || !configuredHash || !jwtSecret) {
+        console.error('Missing ADMIN_EMAIL, ADMIN_PASSWORD_HASH, or JWT_SECRET in environment.')
+        return { error: 'ระบบยังไม่ได้ตั้งค่าบัญชีผู้ดูแล (Environment variables)' }
     }
 
-    // Create JWT
-    const token = jwt.sign({ email }, JWT_SECRET, { expiresIn: '7d' })
+    const emailMatches = email === configuredEmail
+    const passwordMatches = await bcrypt.compare(password, configuredHash).catch(() => false)
 
-    // Set Cookie
+    if (!emailMatches || !passwordMatches) {
+        return { error: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' }
+    }
+
+    const token = jwt.sign({ email: configuredEmail }, jwtSecret, { expiresIn: '7d' })
+
     const cookieStore = await cookies()
     cookieStore.set('admin_token', token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
-        maxAge: 60 * 60 * 24 * 7 // 7 days
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
     })
 
     return { success: true }
@@ -48,15 +59,21 @@ export async function logoutAction() {
     cookieStore.delete('admin_token')
 }
 
-export async function getAdminSession() {
+export async function getAdminSession(): Promise<{ email: string } | null> {
+    const jwtSecret = getJwtSecret()
+    if (!jwtSecret) return null
+
     const cookieStore = await cookies()
     const token = cookieStore.get('admin_token')?.value
 
     if (!token) return null
 
     try {
-        const decoded = jwt.verify(token, JWT_SECRET) as { email: string }
-        return decoded
+        const decoded = jwt.verify(token, jwtSecret)
+        if (typeof decoded === 'object' && decoded !== null && typeof decoded.email === 'string') {
+            return { email: decoded.email }
+        }
+        return null
     } catch {
         return null
     }
