@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import Hero from '@/components/Hero'
 import Introduction from '@/components/Introduction'
 import WorkExperience from '@/components/WorkExperience'
+import MarketingDataPipeline from '@/components/MarketingDataPipeline'
 import PortfolioHybrid from '@/components/PortfolioHybrid'
 import TechStack from '@/components/TechStack'
 import ContactSection from '@/components/ContactSection'
@@ -80,6 +81,7 @@ export default async function HomePage() {
                 <ImpactCounters />
                 <Introduction profile={profile} />
                 <WorkExperience experiences={experiences} />
+                <MarketingDataPipeline />
                 <PortfolioHybrid projects={projects} />
                 <TechStack techStack={techStack} projects={projects} />
                 <ContactSection profile={profile} />

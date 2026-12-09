@@ -62,6 +62,8 @@ export default function SpotlightCard({
         rawRotateY.set(0)
     }
 
+    const wantsFullHeight = /\bh-full\b/.test(className)
+
     return (
         <motion.div
             ref={cardRef}
@@ -79,8 +81,8 @@ export default function SpotlightCard({
                     : undefined
             }
             className={`relative rounded-[20px] p-[1px] group/spotlight transition-shadow duration-300 ${
-                isHovered ? 'shadow-[0_20px_50px_rgba(0,0,0,0.42)]' : ''
-            }`}
+                wantsFullHeight ? 'h-full ' : ''
+            }${isHovered ? 'shadow-[0_20px_50px_rgba(0,0,0,0.42)]' : ''}`}
         >
             {/* Dynamic Cursor-Following Glowing Border Rim */}
             {!prefersReducedMotion && (

@@ -14,12 +14,6 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(url)
     }
 
-    if (isLoginPath && adminToken) {
-        const url = request.nextUrl.clone()
-        url.pathname = '/admin'
-        return NextResponse.redirect(url)
-    }
-
     let supabaseResponse = NextResponse.next({ request })
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL

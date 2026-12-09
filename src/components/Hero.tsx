@@ -19,6 +19,7 @@ import { buildDownloadHref, formatLineUrl, getLocalizedText } from '@/lib/format
 import Magnetic from '@/components/fx/Magnetic'
 import {
     ArrowRightIcon,
+    BrandMailIcon,
     DownloadIcon,
     FileTextIcon,
     GitHubIcon,
@@ -410,7 +411,7 @@ export default function Hero({ profile }: HeroProps) {
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.5, delay: 0.4 }}
-                        className="flex items-center justify-center gap-3"
+                        className="flex items-center justify-center gap-3.5"
                     >
                         {profile?.social_links?.github && (
                             <Magnetic strength={0.28}>
@@ -420,9 +421,15 @@ export default function Hero({ profile }: HeroProps) {
                                     rel="noopener noreferrer"
                                     aria-label="GitHub profile"
                                     title="GitHub"
-                                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.045] border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:shadow-[0_0_20px_rgba(99,102,241,0.28)] transition-all"
+                                    className="group relative w-12 h-12 rounded-2xl flex items-center justify-center backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-white/[0.10] to-white/[0.03] border border-white/15 hover:border-white/40 hover:from-white/[0.18] hover:to-white/[0.06] hover:shadow-[0_8px_28px_rgba(226,232,240,0.2)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
                                 >
-                                    <GitHubIcon className="w-5 h-5" />
+                                    <GitHubIcon
+                                        branded
+                                        className="w-[22px] h-[22px] transition-transform duration-200 group-hover:scale-110"
+                                    />
+                                    <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#0b1026]/95 border border-white/12 text-[10px] font-medium tracking-wide text-slate-200 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 whitespace-nowrap shadow-lg">
+                                        GitHub
+                                    </span>
                                 </a>
                             </Magnetic>
                         )}
@@ -434,9 +441,15 @@ export default function Hero({ profile }: HeroProps) {
                                     rel="noopener noreferrer"
                                     aria-label="LinkedIn profile"
                                     title="LinkedIn"
-                                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.045] border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:shadow-[0_0_20px_rgba(99,102,241,0.28)] transition-all"
+                                    className="group relative w-12 h-12 rounded-2xl flex items-center justify-center backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-[#0A66C2]/22 to-[#0A66C2]/[0.06] border border-[#0A66C2]/40 hover:border-[#38BDF8]/70 hover:from-[#0A66C2]/32 hover:to-[#0A66C2]/14 hover:shadow-[0_8px_28px_rgba(10,102,194,0.45)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
                                 >
-                                    <LinkedInIcon className="w-5 h-5" />
+                                    <LinkedInIcon
+                                        branded
+                                        className="w-[22px] h-[22px] transition-transform duration-200 group-hover:scale-110"
+                                    />
+                                    <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#0b1026]/95 border border-white/12 text-[10px] font-medium tracking-wide text-slate-200 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 whitespace-nowrap shadow-lg">
+                                        LinkedIn
+                                    </span>
                                 </a>
                             </Magnetic>
                         )}
@@ -448,9 +461,15 @@ export default function Hero({ profile }: HeroProps) {
                                     rel="noopener noreferrer"
                                     aria-label="LINE contact"
                                     title="LINE"
-                                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.045] border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-emerald-400/50 hover:bg-emerald-500/15 hover:shadow-[0_0_20px_rgba(16,185,129,0.28)] transition-all"
+                                    className="group relative w-12 h-12 rounded-2xl flex items-center justify-center backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-[#06C755]/22 to-[#06C755]/[0.06] border border-[#06C755]/40 hover:border-[#34D399]/70 hover:from-[#06C755]/32 hover:to-[#06C755]/14 hover:shadow-[0_8px_28px_rgba(6,199,85,0.42)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
                                 >
-                                    <LineIcon className="w-5 h-5" />
+                                    <LineIcon
+                                        branded
+                                        className="w-[25px] h-[25px] transition-transform duration-200 group-hover:scale-110"
+                                    />
+                                    <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#0b1026]/95 border border-white/12 text-[10px] font-medium tracking-wide text-slate-200 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 whitespace-nowrap shadow-lg">
+                                        LINE
+                                    </span>
                                 </a>
                             </Magnetic>
                         )}
@@ -460,9 +479,12 @@ export default function Hero({ profile }: HeroProps) {
                                     href={`mailto:${profile.email}`}
                                     aria-label="Send email"
                                     title="Email"
-                                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/[0.045] border border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-cyan-400/50 hover:bg-cyan-500/15 hover:shadow-[0_0_20px_rgba(34,211,238,0.28)] transition-all"
+                                    className="group relative w-12 h-12 rounded-2xl flex items-center justify-center backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-cyan-400/20 via-indigo-500/12 to-violet-500/[0.06] border border-cyan-400/35 hover:border-cyan-300/70 hover:from-cyan-400/30 hover:to-violet-500/18 hover:shadow-[0_8px_28px_rgba(56,189,248,0.38)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
                                 >
-                                    <MailIcon className="w-5 h-5" />
+                                    <BrandMailIcon className="w-[23px] h-[23px] transition-transform duration-200 group-hover:scale-110" />
+                                    <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#0b1026]/95 border border-white/12 text-[10px] font-medium tracking-wide text-slate-200 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 whitespace-nowrap shadow-lg">
+                                        Email
+                                    </span>
                                 </a>
                             </Magnetic>
                         )}

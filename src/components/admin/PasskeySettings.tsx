@@ -7,15 +7,13 @@ import {
     getRegisteredPasskeys,
     deletePasskey,
 } from '@/lib/passkey'
+import type { PasskeyRow } from '@/lib/admin-actions'
 import { useLanguage } from '@/lib/context/language-context'
-import { LockIcon, PlusIcon, ShieldCheckIcon, TrashIcon } from '@/components/Icons'
+import { CheckIcon, LockIcon, PlusIcon, ShieldCheckIcon, TrashIcon } from '@/components/Icons'
 
-interface Passkey {
-    id: string
-    credential_id: string
-    device_name: string
-    created_at: string
-    last_used_at: string | null
+interface PasskeySettingsProps {
+    userEmail: string
+    isStrictLockEnabled?: boolean
 }
 
 interface StatusBanner {
@@ -23,9 +21,12 @@ interface StatusBanner {
     text: string
 }
 
-export default function PasskeySettings() {
+export default function PasskeySettings({
+    userEmail,
+    isStrictLockEnabled = false,
+}: PasskeySettingsProps) {
     const { t, locale } = useLanguage()
-    const [passkeys, setPasskeys] = useState<Passkey[]>([])
+    const [passkeys, setPasskeys] = useState<PasskeyRow[]>([])
     const [loading, setLoading] = useState(false)
     const [status, setStatus] = useState<StatusBanner | null>(null)
     const [deviceName, setDeviceName] = useState('')
@@ -55,7 +56,7 @@ export default function PasskeySettings() {
         setStatus(null)
 
         try {
-            await registerPasskey(deviceName.trim())
+            await registerPasskey(deviceName.trim(), userEmail)
             setStatus({ type: 'success', text: t('admin.success') })
             setDeviceName('')
             await loadPasskeys()
@@ -102,25 +103,60 @@ export default function PasskeySettings() {
     }
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 flex items-center justify-center shrink-0">
-                    <ShieldCheckIcon className="w-5 h-5" />
+        <div className="space-y-5">
+            {/* Compact Security Status Strip */}
+            <div className="grid sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl bg-emerald-500/[0.08] border border-emerald-400/25 flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                        <CheckIcon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-bold text-white">
+                            {locale === 'th' ? 'สิทธิ์ผู้ดูแลระบบเฉพาะคุณ' : 'Owner-Only Session'}
+                        </p>
+                        <p className="text-[11px] text-emerald-200/80 truncate">{userEmail}</p>
+                    </div>
                 </div>
-                <div>
-                    <h3 className="text-lg font-bold text-white">Passkey / Biometric Authentication</h3>
-                    <p className="text-sm text-[var(--text-secondary)]">
-                        {locale === 'th'
-                            ? 'เพิ่มความปลอดภัยด้วยลายนิ้วมือ, Face ID หรือ Windows Hello'
-                            : 'Enhance security with Fingerprint, Face ID, or Windows Hello.'}
-                    </p>
+
+                <div
+                    className={`p-3.5 rounded-xl border flex items-center gap-3 ${
+                        isStrictLockEnabled
+                            ? 'bg-emerald-500/[0.08] border-emerald-400/25'
+                            : 'bg-amber-500/[0.08] border-amber-400/30'
+                    }`}
+                >
+                    <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            isStrictLockEnabled
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                    >
+                        <ShieldCheckIcon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                        <p className="text-xs font-bold text-white">
+                            {isStrictLockEnabled
+                                ? locale === 'th'
+                                    ? 'Strict Server DB Lock: เปิดใช้งานแล้ว'
+                                    : 'Strict Server DB Lock: Active'
+                                : locale === 'th'
+                                  ? 'Strict DB Lock: รอตั้งค่า Key + SQL'
+                                  : 'Strict DB Lock: Pending Key + SQL'}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">
+                            {isStrictLockEnabled
+                                ? 'SUPABASE_SERVICE_ROLE_KEY · Active'
+                                : 'เพิ่ม SUPABASE_SERVICE_ROLE_KEY + รัน portfolio_security_lockdown.sql'}
+                        </p>
+                    </div>
                 </div>
             </div>
 
             {status && (
                 <div
                     role={status.type === 'error' ? 'alert' : 'status'}
-                    className={`p-4 rounded-xl text-sm font-semibold border ${
+                    className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
                         status.type === 'success'
                             ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
                             : 'bg-red-500/10 border-red-400/30 text-red-300'
@@ -130,21 +166,23 @@ export default function PasskeySettings() {
                 </div>
             )}
 
-            {/* Register New Passkey */}
-            <div className="p-6 bg-white/[0.03] border border-white/10 rounded-2xl space-y-4">
-                <label htmlFor="passkey-device-name" className="admin-label mb-0">
-                    {locale === 'th' ? 'เพิ่ม Passkey ใหม่' : 'Register New Passkey'}
-                </label>
-                <div className="flex flex-col sm:flex-row gap-3">
+            {/* Compact Register Bar */}
+            <div className="p-4 bg-white/[0.025] border border-white/10 rounded-2xl space-y-3">
+                <div className="flex items-center gap-2.5">
+                    <ShieldCheckIcon className="w-4 h-4 text-indigo-300 shrink-0" />
+                    <span className="text-sm font-semibold text-white">
+                        Passkey / Biometric
+                    </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
                         id="passkey-device-name"
                         type="text"
                         value={deviceName}
                         onChange={(e) => setDeviceName(e.target.value)}
+                        aria-label={locale === 'th' ? 'ชื่ออุปกรณ์' : 'Device Name'}
                         placeholder={
-                            locale === 'th'
-                                ? 'ชื่ออุปกรณ์ (เช่น MacBook, iPhone, Windows PC)'
-                                : 'Device Name (e.g., MacBook, iPhone, Windows PC)'
+                            locale === 'th' ? 'ชื่ออุปกรณ์ (เช่น MacBook, iPhone)' : 'Device (e.g., MacBook, iPhone)'
                         }
                         className="admin-input flex-1"
                     />
@@ -152,7 +190,7 @@ export default function PasskeySettings() {
                         type="button"
                         onClick={handleRegister}
                         disabled={loading}
-                        className="admin-button min-w-[164px]"
+                        className="admin-button shrink-0 min-w-[140px]"
                     >
                         <PlusIcon className="w-4 h-4" />
                         <span>
@@ -162,74 +200,63 @@ export default function PasskeySettings() {
                         </span>
                     </button>
                 </div>
-                <p className="text-xs text-[var(--text-muted)]">
-                    {locale === 'th'
-                        ? 'คลิกเพิ่มแล้วใช้ลายนิ้วมือ Face ID หรือ Windows Hello เพื่อยืนยันตัวตน'
-                        : 'Click Add Passkey and confirm with your device biometric prompt.'}
-                </p>
             </div>
 
             {/* Registered Passkeys */}
-            <div className="space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-widest text-[var(--text-muted)]">
-                    {locale === 'th' ? 'Passkeys ที่ลงทะเบียนแล้ว' : 'Registered Passkeys'}
+            <div className="space-y-2.5">
+                <h4 className="text-xs font-semibold text-[var(--text-muted)]">
+                    {locale === 'th'
+                        ? `อุปกรณ์ที่ผูกไว้ (${passkeys.length})`
+                        : `Registered (${passkeys.length})`}
                 </h4>
 
                 {passkeys.length === 0 ? (
-                    <div className="p-8 bg-white/[0.02] border border-dashed border-white/12 rounded-2xl text-center">
-                        <p className="text-sm text-[var(--text-muted)]">
-                            {locale === 'th'
-                                ? 'ยังไม่มี Passkey ที่ลงทะเบียนในระบบ'
-                                : 'No passkeys registered yet.'}
+                    <div className="p-6 bg-white/[0.02] border border-dashed border-white/12 rounded-2xl text-center">
+                        <p className="text-xs text-[var(--text-muted)]">
+                            {locale === 'th' ? 'ยังไม่มี Passkey' : 'No passkeys yet.'}
                         </p>
                     </div>
                 ) : (
-                    <div className="grid gap-3">
+                    <div className="grid gap-2.5">
                         {passkeys.map((passkey) => (
                             <div
                                 key={passkey.id}
-                                className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white/[0.035] border border-white/10 rounded-2xl"
+                                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white/[0.025] border border-white/10 rounded-xl"
                             >
-                                <div className="flex items-center gap-3.5 min-w-0">
-                                    <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-indigo-300 shrink-0">
-                                        <LockIcon className="w-5 h-5" />
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center text-indigo-300 shrink-0">
+                                        <LockIcon className="w-4 h-4" />
                                     </div>
                                     <div className="min-w-0">
                                         <p className="font-semibold text-sm text-white truncate">
-                                            {passkey.device_name || 'Unknown Device'}
+                                            {passkey.device_name || 'Device'}
                                         </p>
-                                        <p className="text-xs text-[var(--text-muted)] mt-0.5 tabular-nums">
-                                            {locale === 'th' ? 'เพิ่มเมื่อ' : 'Added'}:{' '}
+                                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
                                             {new Date(passkey.created_at).toLocaleDateString(
                                                 locale === 'th' ? 'th-TH' : 'en-US'
                                             )}
-                                            {passkey.last_used_at && (
-                                                <>
-                                                    {' • '}
-                                                    {locale === 'th' ? 'ใช้ล่าสุด' : 'Last used'}:{' '}
-                                                    {new Date(passkey.last_used_at).toLocaleDateString(
-                                                        locale === 'th' ? 'th-TH' : 'en-US'
-                                                    )}
-                                                </>
-                                            )}
+                                            {passkey.last_used_at &&
+                                                ` · ${new Date(passkey.last_used_at).toLocaleDateString(
+                                                    locale === 'th' ? 'th-TH' : 'en-US'
+                                                )}`}
                                         </p>
                                     </div>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5">
                                     {pendingDeleteId === passkey.id ? (
                                         <>
                                             <button
                                                 type="button"
                                                 onClick={() => confirmDelete(passkey.id)}
-                                                className="min-h-[36px] px-3 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
+                                                className="min-h-[32px] px-2.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
                                             >
-                                                {locale === 'th' ? 'ยืนยันลบ' : 'Confirm'}
+                                                {locale === 'th' ? 'ยืนยัน' : 'Confirm'}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setPendingDeleteId(null)}
-                                                className="min-h-[36px] px-3 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
+                                                className="min-h-[32px] px-2.5 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
                                             >
                                                 {locale === 'th' ? 'ยกเลิก' : 'Cancel'}
                                             </button>
@@ -240,7 +267,7 @@ export default function PasskeySettings() {
                                             onClick={() => setPendingDeleteId(passkey.id)}
                                             aria-label={locale === 'th' ? 'ลบ Passkey' : 'Delete Passkey'}
                                             title={locale === 'th' ? 'ลบ' : 'Delete'}
-                                            className="min-h-[40px] min-w-[40px] rounded-xl text-red-300/75 hover:text-red-300 hover:bg-red-500/15 flex items-center justify-center transition-colors cursor-pointer"
+                                            className="min-h-[34px] min-w-[34px] rounded-lg text-red-300/75 hover:text-red-300 hover:bg-red-500/15 flex items-center justify-center transition-colors cursor-pointer"
                                         >
                                             <TrashIcon className="w-4 h-4" />
                                         </button>

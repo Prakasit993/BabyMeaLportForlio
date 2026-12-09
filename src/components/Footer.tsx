@@ -130,9 +130,12 @@ export default function Footer({ profile }: FooterProps) {
                                     rel="noopener noreferrer"
                                     aria-label="GitHub profile"
                                     title="GitHub"
-                                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-white/[0.05] border border-white/10 text-[var(--text-secondary)] hover:bg-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:text-white transition-all"
+                                    className="group w-11 h-11 flex items-center justify-center rounded-xl backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-white/[0.10] to-white/[0.03] border border-white/15 hover:border-white/40 hover:from-white/[0.18] hover:to-white/[0.06] hover:shadow-[0_6px_22px_rgba(226,232,240,0.2)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
                                 >
-                                    <GitHubIcon className="w-5 h-5" />
+                                    <GitHubIcon
+                                        branded
+                                        className="w-5 h-5 transition-transform duration-200 group-hover:scale-110"
+                                    />
                                 </a>
                             )}
                             {profile?.social_links?.linkedin && (
@@ -142,9 +145,12 @@ export default function Footer({ profile }: FooterProps) {
                                     rel="noopener noreferrer"
                                     aria-label="LinkedIn profile"
                                     title="LinkedIn"
-                                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-white/[0.05] border border-white/10 text-[var(--text-secondary)] hover:bg-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:text-white transition-all"
+                                    className="group w-11 h-11 flex items-center justify-center rounded-xl backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-[#0A66C2]/22 to-[#0A66C2]/[0.06] border border-[#0A66C2]/40 hover:border-[#38BDF8]/70 hover:from-[#0A66C2]/32 hover:to-[#0A66C2]/14 hover:shadow-[0_6px_22px_rgba(10,102,194,0.45)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200"
                                 >
-                                    <LinkedInIcon className="w-5 h-5" />
+                                    <LinkedInIcon
+                                        branded
+                                        className="w-5 h-5 transition-transform duration-200 group-hover:scale-110"
+                                    />
                                 </a>
                             )}
                             {lineUrl && (
@@ -153,9 +159,12 @@ export default function Footer({ profile }: FooterProps) {
                                     onClick={() => setShowLineQR(true)}
                                     aria-label={locale === 'en' ? 'Open LINE QR code' : 'เปิดคิวอาร์โค้ด LINE'}
                                     title="LINE QR Code"
-                                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-white/[0.05] border border-white/10 text-[var(--text-secondary)] hover:bg-[#06C755] hover:border-[#06C755] hover:text-white transition-all cursor-pointer"
+                                    className="group w-11 h-11 flex items-center justify-center rounded-xl backdrop-blur-md ring-1 ring-inset ring-white/10 bg-gradient-to-b from-[#06C755]/22 to-[#06C755]/[0.06] border border-[#06C755]/40 hover:border-[#34D399]/70 hover:from-[#06C755]/32 hover:to-[#06C755]/14 hover:shadow-[0_6px_22px_rgba(6,199,85,0.42)] hover:-translate-y-0.5 active:scale-95 transition-all duration-200 cursor-pointer"
                                 >
-                                    <LineIcon className="w-5 h-5" />
+                                    <LineIcon
+                                        branded
+                                        className="w-[23px] h-[23px] transition-transform duration-200 group-hover:scale-110"
+                                    />
                                 </button>
                             )}
                         </div>
@@ -215,8 +224,8 @@ export default function Footer({ profile }: FooterProps) {
                                 <CloseIcon className="w-5 h-5" />
                             </button>
 
-                            <div className="w-12 h-12 rounded-2xl bg-[#06C755]/15 border border-[#06C755]/30 text-[#06C755] flex items-center justify-center mx-auto mb-4">
-                                <LineIcon className="w-6 h-6" />
+                            <div className="w-12 h-12 rounded-2xl bg-[#06C755]/15 border border-[#06C755]/35 ring-1 ring-inset ring-white/10 flex items-center justify-center mx-auto mb-4 shadow-[0_6px_20px_rgba(6,199,85,0.22)]">
+                                <LineIcon branded className="w-7 h-7" />
                             </div>
 
                             <h3 id="line-qr-modal-title" className="text-xl font-bold text-white mb-1.5">

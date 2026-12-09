@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { logAudit } from '@/lib/audit'
+import { saveProjectsAction } from '@/lib/admin-actions'
+import { uploadAdminFile } from '@/lib/admin-upload'
 import {
     PROJECT_CATEGORY_OPTIONS,
     getProjectCategoryMeta,
@@ -36,7 +36,6 @@ const MAX_VIDEO_BYTES = 25 * 1024 * 1024 // 25 MB
 export default function ProjectsForm({
     projects: initialProjects,
     techStack,
-    userEmail,
 }: ProjectsFormProps) {
     const { t, locale } = useLanguage()
     const [projects, setProjects] = useState<EditableProject[]>(() =>
@@ -67,6 +66,7 @@ export default function ProjectsForm({
     )
 
     const [saving, setSaving] = useState(false)
+    const [editLang, setEditLang] = useState<'th' | 'en'>('th')
     const [uploadingKey, setUploadingKey] = useState<string | null>(null)
     const [status, setStatus] = useState<StatusBanner | null>(null)
     const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>(() => {
@@ -177,6 +177,17 @@ export default function ProjectsForm({
         setExpandedKeys((prev) => ({ ...prev, [localKey]: !prev[localKey] }))
     }
 
+    function moveProject(index: number, direction: -1 | 1) {
+        const target = index + direction
+        if (target < 0 || target >= projects.length) return
+        setProjects((prev) => {
+            const next = [...prev]
+            const [moved] = next.splice(index, 1)
+            next.splice(target, 0, moved)
+            return next
+        })
+    }
+
     function validateProjects(): string {
         for (let i = 0; i < projects.length; i++) {
             const p = projects[i]
@@ -253,26 +264,17 @@ export default function ProjectsForm({
         setStatus(null)
 
         try {
-            const supabase = createClient()
-            const fileExt = file.name.split('.').pop() || (field === 'image_url' ? 'png' : 'mp4')
-            const fileName = `project-${field}-${Date.now()}.${fileExt}`
-
-            const { error: uploadError } = await supabase.storage
-                .from('portfolio')
-                .upload(fileName, file, { upsert: true })
-
-            if (uploadError) throw new Error(uploadError.message)
-
-            const {
-                data: { publicUrl },
-            } = supabase.storage.from('portfolio').getPublicUrl(fileName)
+            const { publicUrl } = await uploadAdminFile(
+                file,
+                field === 'image_url' ? 'project_image' : 'project_video'
+            )
 
             handleChange(localKey, field, publicUrl)
             setStatus({
                 type: 'success',
                 text:
                     locale === 'en'
-                        ? 'Media uploaded. Click Save All Changes to persist.'
+                        ? 'Media uploaded. Click Save All to persist.'
                         : 'อัปโหลดไฟล์แล้ว กดบันทึกทั้งหมดเพื่อยืนยัน',
             })
         } catch (error) {
@@ -297,8 +299,6 @@ export default function ProjectsForm({
             const validationError = validateProjects()
             if (validationError) throw new Error(validationError)
 
-            const supabase = createClient()
-
             const normalizedProjects = projects.map((p, index) => ({
                 id: p.id,
                 title: p.title?.trim() || '',
@@ -317,45 +317,11 @@ export default function ProjectsForm({
                 sort_order: index + 1,
             }))
 
-            const existingRows = normalizedProjects.filter(
-                (p): p is typeof p & { id: string } => typeof p.id === 'string' && p.id.length > 0
-            )
-            if (existingRows.length > 0) {
-                const { error: upsertError } = await supabase
-                    .from('portfolio_projects')
-                    .upsert(existingRows, { onConflict: 'id' })
-                if (upsertError) throw upsertError
-            }
-
-            const newRows = normalizedProjects
-                .filter((p) => !p.id)
-                .map(({ id: _unused, ...rest }) => rest)
-            if (newRows.length > 0) {
-                const { error: insertError } = await supabase
-                    .from('portfolio_projects')
-                    .insert(newRows)
-                if (insertError) throw insertError
-            }
-
-            const currentIds = existingRows.map((p) => p.id)
-            const removedIds = initialProjects
-                .map((p) => p.id)
-                .filter((id) => !currentIds.includes(id))
-
-            if (removedIds.length > 0) {
-                const { error: deleteError } = await supabase
-                    .from('portfolio_projects')
-                    .delete()
-                    .in('id', removedIds)
-                if (deleteError) throw deleteError
-            }
-
-            await logAudit({
-                action: 'UPDATE',
-                tableName: 'portfolio_projects',
-                newData: { projects: normalizedProjects },
-                userEmail,
+            const result = await saveProjectsAction({
+                projects: normalizedProjects,
+                initialIds: initialProjects.map((p) => p.id),
             })
+            if (!result.ok) throw new Error(result.error || 'Save failed')
 
             setStatus({ type: 'success', text: t('admin.success') })
             router.refresh()
@@ -392,11 +358,13 @@ export default function ProjectsForm({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-white">{t('admin.projects.title')}</h2>
+                <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+                    {locale === 'en' ? `${projects.length} projects` : `${projects.length} โปรเจกต์`}
+                </span>
                 <button
                     type="button"
                     onClick={addProject}
-                    className="admin-button admin-button-secondary text-sm"
+                    className="admin-button admin-button-secondary text-xs"
                 >
                     <PlusIcon className="w-4 h-4" />
                     <span>{t('admin.add_project')}</span>
@@ -406,7 +374,7 @@ export default function ProjectsForm({
             {status && (
                 <div
                     role={status.type === 'error' ? 'alert' : 'status'}
-                    className={`p-4 rounded-xl text-sm font-semibold border ${
+                    className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
                         status.type === 'success'
                             ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
                             : 'bg-red-500/10 border-red-400/30 text-red-300'
@@ -416,7 +384,7 @@ export default function ProjectsForm({
                 </div>
             )}
 
-            <div className="space-y-6">
+            <div className="space-y-3.5">
                 {projects.map((project, index) => {
                     const resolvedCategory = resolveProjectCategory(project)
                     const categoryMeta = getProjectCategoryMeta(resolvedCategory, locale)
@@ -427,38 +395,81 @@ export default function ProjectsForm({
                     return (
                         <div
                             key={project._localKey}
-                            className="p-5 sm:p-6 bg-white/[0.03] border border-white/10 rounded-2xl relative"
+                            className="p-4 sm:p-5 bg-white/[0.025] border border-white/10 rounded-2xl relative"
                         >
-                            {/* Card Header */}
-                            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                            {/* Clickable Card Header */}
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleProjectExpand(project._localKey)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault()
+                                        toggleProjectExpand(project._localKey)
+                                    }
+                                }}
+                                className="flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+                            >
                                 <div className="flex items-center gap-3 min-w-0">
-                                    <span className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center font-bold text-sm text-indigo-200 shrink-0 tabular-nums">
-                                        {index + 1}
-                                    </span>
+                                    {project.image_url ? (
+                                        <div className="w-11 h-8 rounded-lg overflow-hidden border border-white/15 bg-black/30 shrink-0">
+                                            <img
+                                                src={project.image_url}
+                                                alt=""
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </div>
+                                    ) : (
+                                        <span className="w-7 h-7 rounded-lg bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center font-bold text-xs text-indigo-200 shrink-0 tabular-nums">
+                                            {index + 1}
+                                        </span>
+                                    )}
                                     <div className="min-w-0">
-                                        <p className="font-bold text-white text-sm sm:text-base truncate">
+                                        <p className="font-bold text-white text-sm truncate">
                                             {(locale === 'en'
                                                 ? project.title_en || project.title
                                                 : project.title || project.title_en) ||
                                                 (locale === 'en' ? 'Untitled Project' : 'ยังไม่มีชื่อโปรเจกต์')}
                                         </p>
-                                        <span className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-300">
-                                            <CategoryIcon category={resolvedCategory} className="w-3.5 h-3.5 text-[var(--accent-tertiary)]" />
+                                        <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                                            <CategoryIcon category={resolvedCategory} className="w-3 h-3 text-[var(--accent-tertiary)]" />
                                             <span>{categoryMeta.label}</span>
                                         </span>
                                     </div>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div
+                                    className="flex items-center gap-1.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <button
+                                        type="button"
+                                        disabled={index === 0}
+                                        onClick={() => moveProject(index, -1)}
+                                        aria-label="Move up"
+                                        className="min-h-[32px] min-w-[32px] rounded-lg bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/12 disabled:opacity-35 cursor-pointer"
+                                    >
+                                        ↑
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={index === projects.length - 1}
+                                        onClick={() => moveProject(index, 1)}
+                                        aria-label="Move down"
+                                        className="min-h-[32px] min-w-[32px] rounded-lg bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/12 disabled:opacity-35 cursor-pointer"
+                                    >
+                                        ↓
+                                    </button>
                                     <button
                                         type="button"
                                         onClick={() => toggleProjectExpand(project._localKey)}
                                         aria-expanded={isExpanded}
-                                        className="min-h-[38px] px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 transition-colors cursor-pointer"
+                                        className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 transition-colors cursor-pointer"
                                     >
                                         {isExpanded
-                                            ? locale === 'en' ? 'Collapse' : 'ย่อลง'
-                                            : locale === 'en' ? 'Edit details' : 'เปิดแก้ไข'}
+                                            ? locale === 'en' ? 'Collapse' : 'ย่อ'
+                                            : locale === 'en' ? 'Edit' : 'แก้ไข'}
                                     </button>
 
                                     {projects.length > 1 &&
@@ -467,14 +478,14 @@ export default function ProjectsForm({
                                                 <button
                                                     type="button"
                                                     onClick={() => confirmRemoveProject(project._localKey)}
-                                                    className="min-h-[38px] px-3 rounded-xl bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
+                                                    className="min-h-[32px] px-2.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
                                                 >
-                                                    {locale === 'en' ? 'Confirm' : 'ยืนยันลบ'}
+                                                    {locale === 'en' ? 'Confirm' : 'ยืนยัน'}
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setPendingDeleteKey(null)}
-                                                    className="min-h-[38px] px-3 rounded-xl bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
+                                                    className="min-h-[32px] px-2.5 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
                                                 >
                                                     {locale === 'en' ? 'Cancel' : 'ยกเลิก'}
                                                 </button>
@@ -483,25 +494,25 @@ export default function ProjectsForm({
                                             <button
                                                 type="button"
                                                 onClick={() => setPendingDeleteKey(project._localKey)}
-                                                className="min-h-[38px] px-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                                aria-label={locale === 'en' ? 'Remove project' : 'ลบโปรเจกต์'}
+                                                className="min-h-[32px] px-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 inline-flex items-center transition-colors cursor-pointer"
                                             >
                                                 <TrashIcon className="w-3.5 h-3.5" />
-                                                <span>{locale === 'en' ? 'Remove' : 'ลบ'}</span>
                                             </button>
                                         ))}
                                 </div>
                             </div>
 
                             {isExpanded && (
-                                <div className="space-y-6 pt-4 border-t border-white/[0.08]">
+                                <div className="space-y-4 mt-4 pt-4 border-t border-white/[0.08]">
                                     {/* Media Upload */}
-                                    <div className="grid md:grid-cols-2 gap-5 p-5 bg-white/[0.025] rounded-2xl border border-white/[0.08]">
+                                    <div className="grid md:grid-cols-2 gap-4 p-3.5 bg-white/[0.02] rounded-xl border border-white/[0.08]">
                                         <div className="admin-grid-item">
-                                            <label className="admin-label text-indigo-300">
-                                                Project Image / Thumbnail (Max 5 MB)
+                                            <label className="admin-label">
+                                                {locale === 'en' ? 'Cover Image (≤ 5 MB)' : 'รูปปก (≤ 5 MB)'}
                                             </label>
-                                            <div className="flex items-center gap-4">
-                                                <div className="relative w-24 h-16 rounded-xl overflow-hidden bg-white/[0.05] border border-dashed border-white/20 flex items-center justify-center shrink-0">
+                                            <div className="flex items-center gap-3">
+                                                <div className="relative w-16 h-11 rounded-lg overflow-hidden bg-white/[0.05] border border-dashed border-white/20 flex items-center justify-center shrink-0">
                                                     {project.image_url ? (
                                                         <img
                                                             src={project.image_url}
@@ -509,7 +520,7 @@ export default function ProjectsForm({
                                                             className="w-full h-full object-cover"
                                                         />
                                                     ) : (
-                                                        <span className="text-xs text-[var(--text-muted)]">16:10</span>
+                                                        <span className="text-[10px] text-[var(--text-muted)]">16:10</span>
                                                     )}
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-2">
@@ -529,13 +540,13 @@ export default function ProjectsForm({
                                                     >
                                                         {imageUploading
                                                             ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
-                                                            : locale === 'en' ? 'Upload Image' : 'อัปโหลดรูปภาพ'}
+                                                            : locale === 'en' ? 'Upload' : 'อัปโหลด'}
                                                     </label>
                                                     {project.image_url && (
                                                         <button
                                                             type="button"
                                                             onClick={() => handleChange(project._localKey, 'image_url', '')}
-                                                            className="min-h-[42px] px-3 rounded-xl border border-red-500/25 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
+                                                            className="min-h-[40px] px-3 rounded-xl border border-red-500/25 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
                                                         >
                                                             {locale === 'en' ? 'Clear' : 'เอาออก'}
                                                         </button>
@@ -545,13 +556,13 @@ export default function ProjectsForm({
                                         </div>
 
                                         <div className="admin-grid-item">
-                                            <label className="admin-label text-violet-300">
-                                                Project Video (Optional, Max 25 MB)
+                                            <label className="admin-label">
+                                                {locale === 'en' ? 'Video (≤ 25 MB)' : 'วิดีโอ (≤ 25 MB)'}
                                             </label>
-                                            <div className="flex items-center gap-4">
-                                                <div className="relative w-24 h-16 rounded-xl overflow-hidden bg-white/[0.05] border border-dashed border-white/20 flex items-center justify-center shrink-0">
-                                                    <span className="text-xs font-semibold text-slate-300">
-                                                        {project.video_url ? 'MP4 Ready' : 'No Video'}
+                                            <div className="flex items-center gap-3">
+                                                <div className="relative w-16 h-11 rounded-lg overflow-hidden bg-white/[0.05] border border-dashed border-white/20 flex items-center justify-center shrink-0">
+                                                    <span className="text-[11px] font-semibold text-slate-300">
+                                                        {project.video_url ? 'MP4' : '—'}
                                                     </span>
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-2">
@@ -571,13 +582,13 @@ export default function ProjectsForm({
                                                     >
                                                         {videoUploading
                                                             ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
-                                                            : locale === 'en' ? 'Upload Video' : 'อัปโหลดวิดีโอ'}
+                                                            : locale === 'en' ? 'Upload' : 'อัปโหลด'}
                                                     </label>
                                                     {project.video_url && (
                                                         <button
                                                             type="button"
                                                             onClick={() => handleChange(project._localKey, 'video_url', '')}
-                                                            className="min-h-[42px] px-3 rounded-xl border border-red-500/25 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
+                                                            className="min-h-[40px] px-3 rounded-xl border border-red-500/25 bg-red-500/10 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
                                                         >
                                                             {locale === 'en' ? 'Clear' : 'เอาออก'}
                                                         </button>
@@ -587,11 +598,11 @@ export default function ProjectsForm({
                                         </div>
                                     </div>
 
-                                    {/* Category, Icon, Link */}
-                                    <div className="grid md:grid-cols-3 gap-5">
-                                        <div className="admin-grid-item">
+                                    {/* Category, Link, Icon */}
+                                    <div className="grid sm:grid-cols-4 gap-3">
+                                        <div className="sm:col-span-1">
                                             <label htmlFor={`proj-cat-${project._localKey}`} className="admin-label">
-                                                {locale === 'en' ? 'Project Category' : 'หมวดโปรเจกต์'}
+                                                {locale === 'en' ? 'Category' : 'หมวดหมู่'}
                                             </label>
                                             <select
                                                 id={`proj-cat-${project._localKey}`}
@@ -610,14 +621,11 @@ export default function ProjectsForm({
                                                     )
                                                 })}
                                             </select>
-                                            <p className="text-xs text-[var(--text-muted)]">
-                                                {categoryMeta.capability}
-                                            </p>
                                         </div>
 
-                                        <div className="admin-grid-item">
+                                        <div className="sm:col-span-2">
                                             <label htmlFor={`proj-url-${project._localKey}`} className="admin-label">
-                                                Live Project URL
+                                                URL
                                             </label>
                                             <input
                                                 id={`proj-url-${project._localKey}`}
@@ -627,13 +635,13 @@ export default function ProjectsForm({
                                                     handleChange(project._localKey, 'link_url', e.target.value)
                                                 }
                                                 className="admin-input"
-                                                placeholder="https://your-project-link.com"
+                                                placeholder="https://..."
                                             />
                                         </div>
 
-                                        <div className="admin-grid-item">
+                                        <div className="sm:col-span-1">
                                             <label htmlFor={`proj-icon-${project._localKey}`} className="admin-label">
-                                                Fallback Icon
+                                                {locale === 'en' ? 'Icon' : 'ไอคอน'}
                                             </label>
                                             <input
                                                 id={`proj-icon-${project._localKey}`}
@@ -642,140 +650,163 @@ export default function ProjectsForm({
                                                 onChange={(e) =>
                                                     handleChange(project._localKey, 'icon', e.target.value)
                                                 }
-                                                className="admin-input text-center text-xl"
+                                                className="admin-input text-center text-lg"
                                                 placeholder="🚀"
                                             />
                                         </div>
                                     </div>
 
-                                    {/* Bilingual Content */}
-                                    <div className="grid md:grid-cols-2 gap-6 pt-5 border-t border-white/[0.08]">
-                                        <div className="space-y-4">
-                                            <h4 className="admin-section-header text-indigo-300">
-                                                {t('admin.content.thai')}
-                                            </h4>
-                                            <div className="admin-grid-item">
-                                                <label htmlFor={`proj-title-th-${project._localKey}`} className="admin-label">
-                                                    Project Title (TH) *
-                                                </label>
-                                                <input
-                                                    id={`proj-title-th-${project._localKey}`}
-                                                    type="text"
-                                                    value={project.title || ''}
-                                                    onChange={(e) =>
-                                                        handleChange(project._localKey, 'title', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="ชื่อโปรเจกต์ภาษาไทย"
-                                                    required
-                                                />
-                                            </div>
-                                            <div className="admin-grid-item">
-                                                <label htmlFor={`proj-sub-th-${project._localKey}`} className="admin-label">
-                                                    Subtitle (TH)
-                                                </label>
-                                                <input
-                                                    id={`proj-sub-th-${project._localKey}`}
-                                                    type="text"
-                                                    value={project.subtitle || ''}
-                                                    onChange={(e) =>
-                                                        handleChange(project._localKey, 'subtitle', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="คำอธิบายสั้น ๆ ภาษาไทย"
-                                                />
-                                            </div>
-                                            <div className="admin-grid-item">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <label htmlFor={`proj-desc-th-${project._localKey}`} className="admin-label mb-0">
-                                                        Description (TH) *
-                                                    </label>
+                                    {/* Single-Language Toggle + Fields */}
+                                    <div className="pt-3 border-t border-white/[0.08] space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                                {editLang === 'th' ? t('admin.content.thai') : t('admin.content.english')}
+                                            </span>
+                                            <div className="inline-flex p-0.5 rounded-lg bg-white/[0.04] border border-white/10 gap-0.5">
+                                                {(['th', 'en'] as const).map((langKey) => (
                                                     <button
+                                                        key={langKey}
                                                         type="button"
-                                                        onClick={() => applyDescriptionTemplate(project._localKey, 'th')}
-                                                        className="px-3 py-1 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/10 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
+                                                        aria-pressed={editLang === langKey}
+                                                        onClick={() => setEditLang(langKey)}
+                                                        className={`min-h-[26px] px-2.5 rounded-md text-[11px] font-bold uppercase transition-all cursor-pointer ${
+                                                            editLang === langKey
+                                                                ? 'bg-[var(--accent-primary)] text-white'
+                                                                : 'text-[var(--text-muted)] hover:text-white'
+                                                        }`}
                                                     >
-                                                        ใช้ Template
+                                                        {langKey}
                                                     </button>
-                                                </div>
-                                                <textarea
-                                                    id={`proj-desc-th-${project._localKey}`}
-                                                    value={project.description || ''}
-                                                    onChange={(e) =>
-                                                        handleChange(project._localKey, 'description', e.target.value)
-                                                    }
-                                                    className="admin-input resize-y"
-                                                    rows={6}
-                                                    placeholder="ใส่ตามรูปแบบ: ปัญหา: ... / แก้ปัญหาด้วย: ... / วัดผลได้: ..."
-                                                />
+                                                ))}
                                             </div>
                                         </div>
 
-                                        <div className="space-y-4">
-                                            <h4 className="admin-section-header text-violet-300">
-                                                {t('admin.content.english')}
-                                            </h4>
-                                            <div className="admin-grid-item">
-                                                <label htmlFor={`proj-title-en-${project._localKey}`} className="admin-label">
-                                                    Project Title (EN)
-                                                </label>
-                                                <input
-                                                    id={`proj-title-en-${project._localKey}`}
-                                                    type="text"
-                                                    value={project.title_en || ''}
-                                                    onChange={(e) =>
-                                                        handleChange(project._localKey, 'title_en', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="Project Title in English"
-                                                />
-                                            </div>
-                                            <div className="admin-grid-item">
-                                                <label htmlFor={`proj-sub-en-${project._localKey}`} className="admin-label">
-                                                    Subtitle (EN)
-                                                </label>
-                                                <input
-                                                    id={`proj-sub-en-${project._localKey}`}
-                                                    type="text"
-                                                    value={project.subtitle_en || ''}
-                                                    onChange={(e) =>
-                                                        handleChange(project._localKey, 'subtitle_en', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="Short subtitle in English"
-                                                />
-                                            </div>
-                                            <div className="admin-grid-item">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <label htmlFor={`proj-desc-en-${project._localKey}`} className="admin-label mb-0">
-                                                        Description (EN)
-                                                    </label>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => applyDescriptionTemplate(project._localKey, 'en')}
-                                                        className="px-3 py-1 rounded-lg border border-white/10 bg-white/[0.05] hover:bg-white/10 text-xs font-semibold text-slate-300 transition-colors cursor-pointer"
-                                                    >
-                                                        Use Template
-                                                    </button>
+                                        {editLang === 'th' ? (
+                                            <div className="space-y-3">
+                                                <div className="grid md:grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label htmlFor={`proj-title-th-${project._localKey}`} className="admin-label">
+                                                            ชื่อโปรเจกต์ (TH) *
+                                                        </label>
+                                                        <input
+                                                            id={`proj-title-th-${project._localKey}`}
+                                                            type="text"
+                                                            value={project.title || ''}
+                                                            onChange={(e) =>
+                                                                handleChange(project._localKey, 'title', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="ชื่อโปรเจกต์ภาษาไทย"
+                                                            required
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label htmlFor={`proj-sub-th-${project._localKey}`} className="admin-label">
+                                                            คำโปรย (TH)
+                                                        </label>
+                                                        <input
+                                                            id={`proj-sub-th-${project._localKey}`}
+                                                            type="text"
+                                                            value={project.subtitle || ''}
+                                                            onChange={(e) =>
+                                                                handleChange(project._localKey, 'subtitle', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="คำโปรยสั้น ๆ"
+                                                        />
+                                                    </div>
                                                 </div>
-                                                <textarea
-                                                    id={`proj-desc-en-${project._localKey}`}
-                                                    value={project.description_en || ''}
-                                                    onChange={(e) =>
-                                                        handleChange(project._localKey, 'description_en', e.target.value)
-                                                    }
-                                                    className="admin-input resize-y"
-                                                    rows={6}
-                                                    placeholder="Use format: Problem: ... / Solution: ... / Measurable Impact: ..."
-                                                />
+                                                <div>
+                                                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                        <label htmlFor={`proj-desc-th-${project._localKey}`} className="admin-label mb-0">
+                                                            รายละเอียด (TH) *
+                                                        </label>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => applyDescriptionTemplate(project._localKey, 'th')}
+                                                            className="px-2.5 py-0.5 rounded-md border border-white/10 bg-white/[0.05] hover:bg-white/10 text-[11px] font-semibold text-slate-300 transition-colors cursor-pointer"
+                                                        >
+                                                            Template
+                                                        </button>
+                                                    </div>
+                                                    <textarea
+                                                        id={`proj-desc-th-${project._localKey}`}
+                                                        value={project.description || ''}
+                                                        onChange={(e) =>
+                                                            handleChange(project._localKey, 'description', e.target.value)
+                                                        }
+                                                        className="admin-input resize-y"
+                                                        rows={5}
+                                                        placeholder="ปัญหา: ... / แก้ปัญหาด้วย: ... / วัดผลได้: ..."
+                                                    />
+                                                </div>
                                             </div>
-                                        </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="grid md:grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label htmlFor={`proj-title-en-${project._localKey}`} className="admin-label">
+                                                            Title (EN)
+                                                        </label>
+                                                        <input
+                                                            id={`proj-title-en-${project._localKey}`}
+                                                            type="text"
+                                                            value={project.title_en || ''}
+                                                            onChange={(e) =>
+                                                                handleChange(project._localKey, 'title_en', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="Project Title in English"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label htmlFor={`proj-sub-en-${project._localKey}`} className="admin-label">
+                                                            Subtitle (EN)
+                                                        </label>
+                                                        <input
+                                                            id={`proj-sub-en-${project._localKey}`}
+                                                            type="text"
+                                                            value={project.subtitle_en || ''}
+                                                            onChange={(e) =>
+                                                                handleChange(project._localKey, 'subtitle_en', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="Short subtitle"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                        <label htmlFor={`proj-desc-en-${project._localKey}`} className="admin-label mb-0">
+                                                            Description (EN)
+                                                        </label>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => applyDescriptionTemplate(project._localKey, 'en')}
+                                                            className="px-2.5 py-0.5 rounded-md border border-white/10 bg-white/[0.05] hover:bg-white/10 text-[11px] font-semibold text-slate-300 transition-colors cursor-pointer"
+                                                        >
+                                                            Template
+                                                        </button>
+                                                    </div>
+                                                    <textarea
+                                                        id={`proj-desc-en-${project._localKey}`}
+                                                        value={project.description_en || ''}
+                                                        onChange={(e) =>
+                                                            handleChange(project._localKey, 'description_en', e.target.value)
+                                                        }
+                                                        className="admin-input resize-y"
+                                                        rows={5}
+                                                        placeholder="Problem: ... / Solution: ... / Impact: ..."
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Tags */}
-                                    <div className="pt-5 border-t border-white/[0.08] admin-grid-item">
+                                    <div className="pt-3 border-t border-white/[0.08]">
                                         <label htmlFor={`proj-tags-${project._localKey}`} className="admin-label">
-                                            {locale === 'en' ? 'Tags (comma separated, 1–6 tags) *' : 'แท็ก (คั่นด้วย , สูงสุด 6 รายการ) *'}
+                                            {locale === 'en' ? 'Tags (comma separated, 1–6) *' : 'แท็ก (คั่นด้วย , สูงสุด 6) *'}
                                         </label>
                                         <input
                                             id={`proj-tags-${project._localKey}`}
@@ -783,42 +814,35 @@ export default function ProjectsForm({
                                             value={project.tags?.join(', ') || ''}
                                             onChange={(e) => handleTagsChange(project._localKey, e.target.value)}
                                             className="admin-input"
-                                            placeholder="Next.js, Supabase, Automation"
+                                            placeholder="Next.js, Supabase, n8n"
                                         />
                                     </div>
 
-                                    {/* Linked Tech Items */}
-                                    <div className="pt-5 border-t border-white/[0.08] space-y-3">
-                                        <div className="flex items-center justify-between gap-3">
-                                            <span className="admin-label mb-0">
-                                                {locale === 'en' ? 'Linked Tech Items' : 'เทคโนโลยีที่เชื่อมกับโปรเจกต์'}
-                                            </span>
-                                            <span className="text-xs text-[var(--text-muted)] tabular-nums">
-                                                {locale === 'en'
-                                                    ? `${(project.linked_tech_items || []).length} selected`
-                                                    : `เลือกแล้ว ${(project.linked_tech_items || []).length} รายการ`}
-                                            </span>
-                                        </div>
-
-                                        {groupedTechItems.length === 0 ? (
-                                            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-[var(--text-muted)]">
-                                                {locale === 'en'
-                                                    ? 'Add Tech Stack items first, then link them to projects here.'
-                                                    : 'เพิ่มรายการใน Tech Stack ก่อน แล้วค่อยกลับมาเชื่อมกับโปรเจกต์ในส่วนนี้'}
-                                            </div>
-                                        ) : (
-                                            <div className="grid sm:grid-cols-2 gap-3.5">
+                                    {/* Collapsible Linked Tech Items */}
+                                    {groupedTechItems.length > 0 && (
+                                        <details className="pt-3 border-t border-white/[0.08]">
+                                            <summary className="cursor-pointer select-none text-xs font-semibold text-slate-300 hover:text-white flex items-center justify-between py-1">
+                                                <span>
+                                                    {locale === 'en'
+                                                        ? `Linked Tech (${(project.linked_tech_items || []).length})`
+                                                        : `เชื่อมเทคโนโลยี (${(project.linked_tech_items || []).length})`}
+                                                </span>
+                                                <span className="text-[11px] text-[var(--text-muted)]">
+                                                    {locale === 'en' ? 'Click to expand' : 'คลิกเลือก'}
+                                                </span>
+                                            </summary>
+                                            <div className="grid sm:grid-cols-2 gap-3 mt-3">
                                                 {groupedTechItems.map((group) => (
                                                     <div
                                                         key={group.id}
-                                                        className="rounded-xl border border-white/10 bg-white/[0.025] p-4"
+                                                        className="rounded-xl border border-white/10 bg-white/[0.02] p-3"
                                                     >
-                                                        <p className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">
+                                                        <p className="text-[11px] font-bold text-slate-300 mb-2">
                                                             {locale === 'en'
                                                                 ? group.category_en || group.category
                                                                 : group.category || group.category_en}
                                                         </p>
-                                                        <div className="flex flex-wrap gap-2">
+                                                        <div className="flex flex-wrap gap-1.5">
                                                             {group.items.map((item) => {
                                                                 const isSelected = (
                                                                     project.linked_tech_items || []
@@ -834,10 +858,10 @@ export default function ProjectsForm({
                                                                                 item
                                                                             )
                                                                         }
-                                                                        className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                                                                        className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
                                                                             isSelected
                                                                                 ? 'bg-indigo-500/25 border-indigo-400/50 text-white'
-                                                                                : 'bg-white/[0.04] border-white/10 text-[var(--text-secondary)] hover:text-white hover:border-white/25'
+                                                                                : 'bg-white/[0.04] border-white/10 text-[var(--text-secondary)] hover:text-white'
                                                                         }`}
                                                                     >
                                                                         {item}
@@ -848,8 +872,8 @@ export default function ProjectsForm({
                                                     </div>
                                                 ))}
                                             </div>
-                                        )}
-                                    </div>
+                                        </details>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -857,11 +881,16 @@ export default function ProjectsForm({
                 })}
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="admin-sticky-bar">
+                <span className="text-xs text-[var(--text-muted)] truncate">
+                    {status
+                        ? status.text
+                        : locale === 'en' ? `${projects.length} projects ready` : `ทั้งหมด ${projects.length} โปรเจกต์`}
+                </span>
                 <button
                     type="submit"
                     disabled={saving || Boolean(uploadingKey)}
-                    className="admin-button min-w-[200px]"
+                    className="admin-button shrink-0 min-w-[140px]"
                 >
                     {saving ? t('admin.loading') : t('admin.save_all')}
                 </button>

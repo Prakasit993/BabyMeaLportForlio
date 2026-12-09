@@ -33,6 +33,20 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
         return { error: 'ระบบยังไม่ได้ตั้งค่าบัญชีผู้ดูแล (Environment variables)' }
     }
 
+    if (!configuredHash.startsWith('$2') || configuredHash.length < 59) {
+        console.error(
+            'Invalid ADMIN_PASSWORD_HASH format (length ' +
+                configuredHash.length +
+                '). In .env.local, escape every $ as \\$ so Next.js dotenv-expand does not strip the bcrypt prefix.'
+        )
+        return {
+            error:
+                process.env.NODE_ENV !== 'production'
+                    ? 'ค่า ADMIN_PASSWORD_HASH ใน .env.local ถูกตัดข้อความ (ต้องใส่ \\$ หน้าเครื่องหมาย $ ทุกตัว)'
+                    : 'ระบบยังไม่ได้ตั้งค่าบัญชีผู้ดูแล (Environment variables)',
+        }
+    }
+
     const emailMatches = email === configuredEmail
     const passwordMatches = await bcrypt.compare(password, configuredHash).catch(() => false)
 
@@ -61,7 +75,8 @@ export async function logoutAction() {
 
 export async function getAdminSession(): Promise<{ email: string } | null> {
     const jwtSecret = getJwtSecret()
-    if (!jwtSecret) return null
+    const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+    if (!jwtSecret || !configuredEmail) return null
 
     const cookieStore = await cookies()
     const token = cookieStore.get('admin_token')?.value
@@ -70,8 +85,13 @@ export async function getAdminSession(): Promise<{ email: string } | null> {
 
     try {
         const decoded = jwt.verify(token, jwtSecret)
-        if (typeof decoded === 'object' && decoded !== null && typeof decoded.email === 'string') {
-            return { email: decoded.email }
+        if (
+            typeof decoded === 'object' &&
+            decoded !== null &&
+            typeof decoded.email === 'string' &&
+            decoded.email.trim().toLowerCase() === configuredEmail
+        ) {
+            return { email: configuredEmail }
         }
         return null
     } catch {

@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { logAudit } from '@/lib/audit'
+import { saveTechStackAction } from '@/lib/admin-actions'
 import { useLanguage } from '@/lib/context/language-context'
 import { PlusIcon, TrashIcon } from '@/components/Icons'
 import type { TechStack } from '@/lib/types'
@@ -22,7 +21,7 @@ interface StatusBanner {
     text: string
 }
 
-export default function TechStackForm({ techStack: initialStack, userEmail }: TechStackFormProps) {
+export default function TechStackForm({ techStack: initialStack }: TechStackFormProps) {
     const { t, locale } = useLanguage()
     const [techStack, setTechStack] = useState<EditableTechStack[]>(() =>
         initialStack.length > 0
@@ -101,8 +100,6 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
             const validationError = validateStack()
             if (validationError) throw new Error(validationError)
 
-            const supabase = createClient()
-
             const normalized = techStack.map((item, index) => ({
                 id: item.id,
                 category: item.category?.trim() || '',
@@ -112,47 +109,11 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
                 sort_order: index + 1,
             }))
 
-            // Safe diff sync: upsert existing -> insert new -> delete removed (prevents wiping table on error!)
-            const existingRows = normalized.filter(
-                (row): row is typeof row & { id: string } =>
-                    typeof row.id === 'string' && row.id.length > 0
-            )
-            if (existingRows.length > 0) {
-                const { error: upsertError } = await supabase
-                    .from('portfolio_tech_stack')
-                    .upsert(existingRows, { onConflict: 'id' })
-                if (upsertError) throw upsertError
-            }
-
-            const newRows = normalized
-                .filter((row) => !row.id)
-                .map(({ id: _unused, ...rest }) => rest)
-            if (newRows.length > 0) {
-                const { error: insertError } = await supabase
-                    .from('portfolio_tech_stack')
-                    .insert(newRows)
-                if (insertError) throw insertError
-            }
-
-            const currentIds = existingRows.map((row) => row.id)
-            const removedIds = initialStack
-                .map((row) => row.id)
-                .filter((id) => !currentIds.includes(id))
-
-            if (removedIds.length > 0) {
-                const { error: deleteError } = await supabase
-                    .from('portfolio_tech_stack')
-                    .delete()
-                    .in('id', removedIds)
-                if (deleteError) throw deleteError
-            }
-
-            await logAudit({
-                action: 'UPDATE',
-                tableName: 'portfolio_tech_stack',
-                newData: { tech_stack: normalized },
-                userEmail,
+            const result = await saveTechStackAction({
+                items: normalized,
+                initialIds: initialStack.map((row) => row.id),
             })
+            if (!result.ok) throw new Error(result.error || 'Save failed')
 
             setStatus({ type: 'success', text: t('admin.success') })
             router.refresh()
@@ -168,13 +129,15 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-white">{t('admin.tech.title')}</h2>
+                <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+                    {locale === 'en' ? `${techStack.length} groups` : `${techStack.length} หมวด`}
+                </span>
                 <button
                     type="button"
                     onClick={addCategory}
-                    className="admin-button admin-button-secondary text-sm"
+                    className="admin-button admin-button-secondary text-xs"
                 >
                     <PlusIcon className="w-4 h-4" />
                     <span>{t('admin.add_category')}</span>
@@ -184,7 +147,7 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
             {status && (
                 <div
                     role={status.type === 'error' ? 'alert' : 'status'}
-                    className={`p-4 rounded-xl text-sm font-semibold border ${
+                    className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
                         status.type === 'success'
                             ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
                             : 'bg-red-500/10 border-red-400/30 text-red-300'
@@ -194,37 +157,37 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
                 </div>
             )}
 
-            <div className="space-y-5">
+            <div className="grid md:grid-cols-2 gap-4">
                 {techStack.map((category, index) => (
                     <div
                         key={category._localKey}
-                        className="p-6 bg-white/[0.03] border border-white/10 rounded-2xl relative"
+                        className="p-4 sm:p-5 bg-white/[0.025] border border-white/10 rounded-2xl space-y-3.5"
                     >
-                        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-violet-300">
-                                <span className="w-7 h-7 rounded-lg bg-violet-500/15 border border-violet-400/25 flex items-center justify-center tabular-nums">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-xs font-bold text-violet-300 min-w-0">
+                                <span className="w-6 h-6 rounded-md bg-violet-500/15 border border-violet-400/25 flex items-center justify-center tabular-nums shrink-0">
                                     {index + 1}
                                 </span>
-                                <span>
-                                    {category.category || (locale === 'en' ? 'New Category' : 'หมวดหมู่ใหม่')}
+                                <span className="truncate text-white">
+                                    {category.category || (locale === 'en' ? 'New Group' : 'หมวดใหม่')}
                                 </span>
                             </span>
 
                             {techStack.length > 1 && (
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                     {pendingDeleteKey === category._localKey ? (
                                         <>
                                             <button
                                                 type="button"
                                                 onClick={() => confirmRemoveCategory(category._localKey)}
-                                                className="min-h-[38px] px-3 rounded-xl bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
+                                                className="min-h-[30px] px-2.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 transition-colors cursor-pointer"
                                             >
-                                                {locale === 'en' ? 'Confirm delete' : 'ยืนยันการลบ'}
+                                                {locale === 'en' ? 'Confirm' : 'ยืนยัน'}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setPendingDeleteKey(null)}
-                                                className="min-h-[38px] px-3 rounded-xl bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
+                                                className="min-h-[30px] px-2.5 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/15 transition-colors cursor-pointer"
                                             >
                                                 {locale === 'en' ? 'Cancel' : 'ยกเลิก'}
                                             </button>
@@ -233,18 +196,18 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
                                         <button
                                             type="button"
                                             onClick={() => setPendingDeleteKey(category._localKey)}
-                                            className="min-h-[38px] px-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                            aria-label={locale === 'en' ? 'Remove group' : 'ลบหมวด'}
+                                            className="min-h-[30px] px-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 inline-flex items-center transition-colors cursor-pointer"
                                         >
                                             <TrashIcon className="w-3.5 h-3.5" />
-                                            <span>{locale === 'en' ? 'Remove' : 'ลบชุดนี้'}</span>
                                         </button>
                                     )}
                                 </div>
                             )}
                         </div>
 
-                        <div className="grid md:grid-cols-3 gap-5 mb-5">
-                            <div className="admin-grid-item">
+                        <div className="grid grid-cols-5 gap-2.5">
+                            <div>
                                 <label htmlFor={`tech-icon-${category._localKey}`} className="admin-label">
                                     Icon
                                 </label>
@@ -253,29 +216,13 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
                                     type="text"
                                     value={category.icon || ''}
                                     onChange={(e) => handleChange(category._localKey, 'icon', e.target.value)}
-                                    className="admin-input text-center text-xl"
+                                    className="admin-input text-center text-base px-1"
                                     placeholder="🎨"
                                 />
                             </div>
-                            <div className="md:col-span-2 admin-grid-item">
-                                <label htmlFor={`tech-items-${category._localKey}`} className="admin-label">
-                                    {locale === 'en' ? 'Tech Items (comma separated)' : 'รายการเทคโนโลยี (คั่นด้วย ,)'}
-                                </label>
-                                <input
-                                    id={`tech-items-${category._localKey}`}
-                                    type="text"
-                                    value={category.items?.join(', ') || ''}
-                                    onChange={(e) => handleItemsChange(category._localKey, e.target.value)}
-                                    className="admin-input"
-                                    placeholder="Next.js, TypeScript, Supabase, n8n"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="grid md:grid-cols-2 gap-5 pt-5 border-t border-white/[0.08]">
-                            <div className="admin-grid-item">
+                            <div className="col-span-2">
                                 <label htmlFor={`tech-cat-th-${category._localKey}`} className="admin-label">
-                                    Category Name (TH) *
+                                    TH *
                                 </label>
                                 <input
                                     id={`tech-cat-th-${category._localKey}`}
@@ -283,13 +230,13 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
                                     value={category.category || ''}
                                     onChange={(e) => handleChange(category._localKey, 'category', e.target.value)}
                                     className="admin-input"
-                                    placeholder="เช่น Frontend & Design"
+                                    placeholder="Frontend"
                                     required
                                 />
                             </div>
-                            <div className="admin-grid-item">
+                            <div className="col-span-2">
                                 <label htmlFor={`tech-cat-en-${category._localKey}`} className="admin-label">
-                                    Category Name (EN)
+                                    EN
                                 </label>
                                 <input
                                     id={`tech-cat-en-${category._localKey}`}
@@ -297,16 +244,47 @@ export default function TechStackForm({ techStack: initialStack, userEmail }: Te
                                     value={category.category_en || ''}
                                     onChange={(e) => handleChange(category._localKey, 'category_en', e.target.value)}
                                     className="admin-input"
-                                    placeholder="e.g., Frontend & Design"
+                                    placeholder="Frontend"
                                 />
                             </div>
+                        </div>
+
+                        <div>
+                            <label htmlFor={`tech-items-${category._localKey}`} className="admin-label">
+                                {locale === 'en' ? 'Items (comma separated)' : 'รายการ (คั่นด้วย ,)'}
+                            </label>
+                            <input
+                                id={`tech-items-${category._localKey}`}
+                                type="text"
+                                value={category.items?.join(', ') || ''}
+                                onChange={(e) => handleItemsChange(category._localKey, e.target.value)}
+                                className="admin-input"
+                                placeholder="Next.js, TypeScript, Supabase"
+                            />
+                            {(category.items || []).length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 mt-2.5">
+                                    {category.items?.map((chip) => (
+                                        <span
+                                            key={chip}
+                                            className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-[11px] font-medium text-slate-300"
+                                        >
+                                            {chip}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                 ))}
             </div>
 
-            <div className="flex justify-end pt-2">
-                <button type="submit" disabled={saving} className="admin-button min-w-[200px]">
+            <div className="admin-sticky-bar">
+                <span className="text-xs text-[var(--text-muted)] truncate">
+                    {status
+                        ? status.text
+                        : locale === 'en' ? `${techStack.length} groups ready` : `ทั้งหมด ${techStack.length} หมวด`}
+                </span>
+                <button type="submit" disabled={saving} className="admin-button shrink-0 min-w-[140px]">
                     {saving ? t('admin.loading') : t('admin.save_all')}
                 </button>
             </div>

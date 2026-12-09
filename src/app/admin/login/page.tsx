@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { loginAction } from '@/lib/auth-actions'
-import { ArrowRightIcon, EyeIcon, EyeOffIcon, LockIcon } from '@/components/Icons'
+import BrandLogo from '@/components/BrandLogo'
+import { ArrowRightIcon, EyeIcon, EyeOffIcon } from '@/components/Icons'
 
 export default function AdminLoginPage() {
     const [email, setEmail] = useState('')
@@ -58,36 +59,34 @@ export default function AdminLoginPage() {
             <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4 }}
-                className="w-full max-w-md relative z-10"
+                transition={{ duration: 0.35 }}
+                className="w-full max-w-sm relative z-10"
             >
                 {/* Header */}
-                <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-500/15 border border-indigo-400/30 rounded-2xl mb-5 text-indigo-300 shadow-[0_0_32px_rgba(99,102,241,0.25)]">
-                        <LockIcon className="w-7 h-7" />
-                    </div>
-                    <h1 className="text-3xl font-extrabold gradient-text mb-2">Admin Login</h1>
-                    <p className="text-[var(--text-secondary)] text-sm">
-                        เข้าสู่ระบบจัดการข้อมูล Portfolio
+                <div className="text-center mb-6">
+                    <BrandLogo className="w-14 h-14 mx-auto mb-4 shadow-[0_0_32px_rgba(99,102,241,0.28)] rounded-2xl" />
+                    <h1 className="text-2xl font-extrabold gradient-text mb-1">Admin</h1>
+                    <p className="text-[var(--text-muted)] text-xs">
+                        เข้าสู่ระบบจัดการ Portfolio
                     </p>
                 </div>
 
                 {/* Login Form */}
                 <form
                     onSubmit={handleLogin}
-                    className="glass-card p-6 sm:p-8 space-y-6"
+                    className="glass-card p-6 space-y-4"
                     noValidate
                 >
                     {error && (
                         <div
                             role="alert"
-                            className="p-4 bg-red-500/10 border border-red-400/30 rounded-xl text-red-300 text-sm leading-relaxed"
+                            className="p-3 bg-red-500/10 border border-red-400/30 rounded-xl text-red-300 text-xs leading-relaxed"
                         >
                             {error}
                         </div>
                     )}
 
-                    <div className="space-y-4">
+                    <div className="space-y-3.5">
                         <div>
                             <label htmlFor="admin-email" className="admin-label">
                                 Email
@@ -114,7 +113,7 @@ export default function AdminLoginPage() {
                                     type={showPassword ? 'text' : 'password'}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    className="admin-input pr-12"
+                                    className="admin-input pr-11"
                                     placeholder="••••••••"
                                     required
                                     autoComplete="current-password"
@@ -123,12 +122,12 @@ export default function AdminLoginPage() {
                                     type="button"
                                     onClick={() => setShowPassword((prev) => !prev)}
                                     aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                                 >
                                     {showPassword ? (
-                                        <EyeOffIcon className="w-5 h-5" />
+                                        <EyeOffIcon className="w-4 h-4" />
                                     ) : (
-                                        <EyeIcon className="w-5 h-5" />
+                                        <EyeIcon className="w-4 h-4" />
                                     )}
                                 </button>
                             </div>
@@ -138,7 +137,7 @@ export default function AdminLoginPage() {
                     <button
                         type="submit"
                         disabled={loading || !email.trim() || !password}
-                        className="admin-button w-full py-3.5 text-base"
+                        className="admin-button w-full py-2.5 text-sm"
                     >
                         {loading ? (
                             <span className="inline-flex items-center gap-2">
@@ -155,13 +154,13 @@ export default function AdminLoginPage() {
                 </form>
 
                 {/* Back link */}
-                <p className="text-center mt-8">
+                <p className="text-center mt-6">
                     <Link
                         href="/"
-                        className="text-[var(--text-muted)] hover:text-white transition-colors text-sm inline-flex items-center gap-2 underline-offset-4 hover:underline"
+                        className="text-[var(--text-muted)] hover:text-white transition-colors text-xs inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
                     >
                         <span aria-hidden="true">←</span>
-                        <span>กลับไปหน้าหลัก</span>
+                        <span>กลับหน้าเว็บ</span>
                     </Link>
                 </p>
             </motion.div>

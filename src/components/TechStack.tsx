@@ -30,19 +30,47 @@ const TONE_CLASSES = [
     'tech-stack-card--infra',
 ] as const
 
-const TONE_GLOWS = [
-    { spotlight: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.55)' },
-    { spotlight: 'rgba(168, 85, 247, 0.16)', border: 'rgba(168, 85, 247, 0.55)' },
-    { spotlight: 'rgba(16, 185, 129, 0.16)', border: 'rgba(52, 211, 153, 0.55)' },
-    { spotlight: 'rgba(236, 72, 153, 0.15)', border: 'rgba(167, 139, 250, 0.55)' },
+const TONE_META = [
+    {
+        spotlight: 'rgba(56, 189, 248, 0.16)',
+        border: 'rgba(56, 189, 248, 0.55)',
+        iconBox: 'bg-sky-500/12 border-sky-400/25',
+        badge: 'bg-sky-500/20 border-sky-400/35 text-sky-200',
+        dot: 'bg-sky-400 shadow-[0_0_8px_#38bdf8]',
+        subtitle: { th: 'หน้าบ้าน & ประสบการณ์ผู้ใช้', en: 'UI & Web Experience' },
+    },
+    {
+        spotlight: 'rgba(168, 85, 247, 0.16)',
+        border: 'rgba(168, 85, 247, 0.55)',
+        iconBox: 'bg-purple-500/12 border-purple-400/25',
+        badge: 'bg-purple-500/20 border-purple-400/35 text-purple-200',
+        dot: 'bg-purple-400 shadow-[0_0_8px_#a855f7]',
+        subtitle: { th: 'ฐานข้อมูล & ระบบหลังบ้าน', en: 'Database & Server Logic' },
+    },
+    {
+        spotlight: 'rgba(16, 185, 129, 0.16)',
+        border: 'rgba(52, 211, 153, 0.55)',
+        iconBox: 'bg-emerald-500/12 border-emerald-400/25',
+        badge: 'bg-emerald-500/20 border-emerald-400/35 text-emerald-200',
+        dot: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
+        subtitle: { th: 'ตัวช่วย AI & เชื่อมต่ออัตโนมัติ', en: 'AI Agents & Workflows' },
+    },
+    {
+        spotlight: 'rgba(236, 72, 153, 0.15)',
+        border: 'rgba(167, 139, 250, 0.55)',
+        iconBox: 'bg-pink-500/12 border-pink-400/25',
+        badge: 'bg-pink-500/20 border-pink-400/35 text-pink-200',
+        dot: 'bg-pink-400 shadow-[0_0_8px_#f472b6]',
+        subtitle: { th: 'โครงสร้างพื้นฐาน & เครื่องมือ', en: 'DevOps & Productivity' },
+    },
 ] as const
 
 function StackCategoryIcon({ index }: { index: number }) {
     const slot = index % 4
-    if (slot === 0) return <LayersIcon className="w-6 h-6 text-sky-300" />
-    if (slot === 1) return <CpuIcon className="w-6 h-6 text-purple-300" />
-    if (slot === 2) return <BoltIcon className="w-6 h-6 text-emerald-300" />
-    return <WorkflowIcon className="w-6 h-6 text-pink-300" />
+    if (slot === 0) return <LayersIcon className="w-5 h-5 text-sky-300" />
+    if (slot === 1) return <CpuIcon className="w-5 h-5 text-purple-300" />
+    if (slot === 2) return <BoltIcon className="w-5 h-5 text-emerald-300" />
+    return <WorkflowIcon className="w-5 h-5 text-pink-300" />
 }
 
 export default function TechStack({ techStack, projects }: TechStackProps) {
@@ -141,7 +169,7 @@ export default function TechStack({ techStack, projects }: TechStackProps) {
                     <p className="section-description">{t('tech.description')}</p>
                 </motion.div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
                     {displayStack.map((category, index) => {
                         const categoryLabel = getLocalizedText(
                             locale,
@@ -149,7 +177,12 @@ export default function TechStack({ techStack, projects }: TechStackProps) {
                             category.category_en
                         )
 
-                        const glow = TONE_GLOWS[index % TONE_GLOWS.length]
+                        const tone = TONE_META[index % TONE_META.length]
+                        const uniqueLinkedCount = new Set(
+                            category.items.flatMap((item) =>
+                                (projectsByTech.get(item) || []).map((project) => project.id)
+                            )
+                        ).size
 
                         return (
                             <motion.div
@@ -161,20 +194,37 @@ export default function TechStack({ techStack, projects }: TechStackProps) {
                                 className="h-full"
                             >
                                 <SpotlightCard
-                                    spotlightColor={glow.spotlight}
-                                    borderGlowColor={glow.border}
+                                    spotlightColor={tone.spotlight}
+                                    borderGlowColor={tone.border}
                                     className={`glass-card tech-stack-card ${TONE_CLASSES[index % TONE_CLASSES.length]} group h-full`}
                                 >
                                     <div className="tech-stack-card__inner">
-                                        <div className="w-14 h-14 rounded-2xl bg-white/[0.06] border border-white/12 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform duration-300">
-                                            <StackCategoryIcon index={index} />
+                                        {/* Zone 1: Header */}
+                                        <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.07]">
+                                            <div className="flex items-center gap-3.5 min-w-0">
+                                                <div
+                                                    className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform duration-300 ${tone.iconBox}`}
+                                                >
+                                                    <StackCategoryIcon index={index} />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h3 className="text-base sm:text-lg font-bold text-white leading-snug truncate">
+                                                        {categoryLabel}
+                                                    </h3>
+                                                    <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">
+                                                        {tone.subtitle[locale]}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <span className="px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] font-semibold text-slate-300 tabular-nums shrink-0">
+                                                {category.items.length}{' '}
+                                                {locale === 'en' ? 'tools' : 'เครื่องมือ'}
+                                            </span>
                                         </div>
 
-                                        <h3 className="text-lg sm:text-xl font-bold text-white text-center text-balance">
-                                            {categoryLabel}
-                                        </h3>
-
-                                        <div className="w-full mt-1 pt-2 flex flex-wrap justify-center gap-2">
+                                        {/* Zone 2: Body Chips */}
+                                        <div className="flex-1 py-4 flex flex-wrap content-start gap-2.5">
                                             {category.items.map((item) => {
                                                 const linkedCount = projectsByTech.get(item)?.length || 0
                                                 return (
@@ -188,13 +238,40 @@ export default function TechStack({ techStack, projects }: TechStackProps) {
                                                     >
                                                         <span>{item}</span>
                                                         {linkedCount > 0 && (
-                                                            <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/35 text-[10px] font-bold text-indigo-200 tabular-nums">
+                                                            <span
+                                                                className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold tabular-nums leading-none ${tone.badge}`}
+                                                            >
                                                                 {linkedCount}
                                                             </span>
                                                         )}
                                                     </motion.button>
                                                 )
                                             })}
+                                        </div>
+
+                                        {/* Zone 3: Footer */}
+                                        <div className="pt-3.5 mt-auto border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11.5px]">
+                                            <span className="inline-flex items-center gap-2 text-[var(--text-muted)] font-medium">
+                                                <span
+                                                    aria-hidden="true"
+                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`}
+                                                />
+                                                <span>
+                                                    {uniqueLinkedCount > 0
+                                                        ? locale === 'en'
+                                                            ? `Linked to ${uniqueLinkedCount} project${uniqueLinkedCount === 1 ? '' : 's'}`
+                                                            : `เชื่อมโยงกับ ${uniqueLinkedCount} ผลงาน`
+                                                        : locale === 'en'
+                                                          ? 'Production stack'
+                                                          : 'ใช้งานในระบบจริง'}
+                                                </span>
+                                            </span>
+
+                                            <span className="text-slate-400 group-hover:text-white transition-colors font-medium">
+                                                {locale === 'en'
+                                                    ? 'Click to inspect →'
+                                                    : 'คลิกเพื่อดูผลงาน →'}
+                                            </span>
                                         </div>
                                     </div>
                                 </SpotlightCard>

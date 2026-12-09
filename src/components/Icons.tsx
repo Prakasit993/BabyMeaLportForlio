@@ -1,7 +1,9 @@
+import { useId } from 'react'
 import type { SVGProps } from 'react'
 import type { ProjectCategory } from '@/lib/types'
 
 type IconProps = SVGProps<SVGSVGElement>
+type BrandIconProps = IconProps & { branded?: boolean }
 
 const baseStrokeProps: IconProps = {
     fill: 'none',
@@ -370,6 +372,25 @@ export function InboxIcon(props: IconProps) {
     )
 }
 
+export function DatabaseIcon(props: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" {...baseStrokeProps} {...props}>
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5" />
+            <path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3" />
+        </svg>
+    )
+}
+
+export function SparklesIcon(props: IconProps) {
+    return (
+        <svg viewBox="0 0 24 24" {...baseStrokeProps} {...props}>
+            <path d="M11 3 9.2 8.2 4 10l5.2 1.8L11 17l1.8-5.2L18 10l-5.2-1.8L11 3Z" />
+            <path d="M19 15l-.8 2.2L16 18l2.2.8L19 21l.8-2.2L22 18l-2.2-.8L19 15Z" />
+        </svg>
+    )
+}
+
 export function PrinterIcon(props: IconProps) {
     return (
         <svg viewBox="0 0 24 24" {...baseStrokeProps} {...props}>
@@ -380,15 +401,62 @@ export function PrinterIcon(props: IconProps) {
     )
 }
 
-export function GitHubIcon(props: IconProps) {
+export function GitHubIcon({ branded = false, ...props }: BrandIconProps) {
+    const uid = useId().replace(/:/g, '')
+    const gradId = `gh-grad-${uid}`
+
     return (
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
-            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+        <svg viewBox="0 0 24 24" aria-hidden="true" {...props}>
+            {branded && (
+                <defs>
+                    <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#FFFFFF" />
+                        <stop offset="100%" stopColor="#CBD5E1" />
+                    </linearGradient>
+                </defs>
+            )}
+            <path
+                fill={branded ? `url(#${gradId})` : 'currentColor'}
+                d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"
+            />
         </svg>
     )
 }
 
-export function LinkedInIcon(props: IconProps) {
+export function LinkedInIcon({ branded = false, ...props }: BrandIconProps) {
+    const uid = useId().replace(/:/g, '')
+    const gradId = `li-grad-${uid}`
+
+    if (branded) {
+        return (
+            <svg viewBox="0 0 24 24" aria-hidden="true" {...props}>
+                <defs>
+                    <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#1D8FE1" />
+                        <stop offset="100%" stopColor="#0A66C2" />
+                    </linearGradient>
+                </defs>
+                <rect x="1" y="1" width="22" height="22" rx="5.5" fill={`url(#${gradId})`} />
+                <rect
+                    x="1.5"
+                    y="1.5"
+                    width="21"
+                    height="21"
+                    rx="5"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeWidth="0.75"
+                />
+                <circle cx="6.85" cy="7.2" r="1.45" fill="#FFFFFF" />
+                <rect x="5.6" y="10.0" width="2.5" height="8.0" rx="0.45" fill="#FFFFFF" />
+                <path
+                    d="M10.2 10.0h2.4v1.12h.04c.38-.68 1.3-1.32 2.56-1.32 2.48 0 3.2 1.56 3.2 3.76V18h-2.54v-3.68c0-.94-.06-2.06-1.34-2.06-1.28 0-1.76.98-1.76 2V18H10.2v-8Z"
+                    fill="#FFFFFF"
+                />
+            </svg>
+        )
+    }
+
     return (
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
             <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
@@ -396,10 +464,106 @@ export function LinkedInIcon(props: IconProps) {
     )
 }
 
-export function LineIcon(props: IconProps) {
+export function LineIcon({ branded = false, ...props }: BrandIconProps) {
+    const uid = useId().replace(/:/g, '')
+    const gradId = `line-grad-${uid}`
+    const maskId = `line-mask-${uid}`
+    const bubblePath =
+        'M44 21.8C44 12.86 35.03 5.6 24 5.6S4 12.86 4 21.8c0 8.02 7.12 14.74 16.73 16.01.65.14 1.54.43 1.76.99.2.5.13 1.29.06 1.8l-.28 1.74c-.09.51-.42 2.01 1.81 1.09 2.23-.91 12.01-7.07 16.39-12.1C43.41 28.01 44 25.02 44 21.8Z'
+
+    const letterPaths = (
+        <>
+            <path d="M11.2 17.4V25.8H15.2" />
+            <path d="M18.6 17.4V25.8" />
+            <path d="M22.2 25.8V17.4L28.2 25.8V17.4" />
+            <path d="M36.6 17.4H31.8V25.8H36.6M31.8 21.6H35.8" />
+        </>
+    )
+
+    if (branded) {
+        return (
+            <svg viewBox="0 0 48 48" aria-hidden="true" {...props}>
+                <defs>
+                    <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#1AD967" />
+                        <stop offset="55%" stopColor="#06C755" />
+                        <stop offset="100%" stopColor="#04A847" />
+                    </linearGradient>
+                </defs>
+                <path fill={`url(#${gradId})`} d={bubblePath} />
+                <g
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                >
+                    {letterPaths}
+                </g>
+            </svg>
+        )
+    }
+
     return (
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
-            <path d="M24 10.304c0-5.369-5.383-9.738-12-9.738-6.616 0-12 4.369-12 9.738 0 4.814 4.269 8.846 10.036 9.608.391.084.922.258 1.057.592.121.303.079.778.039 1.085l-.171 1.047c-.052.308-.252 1.203 1.085.655 1.337-.548 7.207-4.245 9.832-7.261 1.771-1.996 2.125-3.791 2.125-5.726zM6.168 13.316h-2.063c-.19 0-.344-.155-.344-.344V8.143c0-.189.155-.344.344-.344.19 0 .344.155.344.344v4.484h1.719c.19 0 .344.155.344.344 0 .19-.155.345-.344.345zm2.844 0c-.19 0-.344-.155-.344-.344V8.143c0-.189.155-.344.344-.344.19 0 .344.155.344.344v4.829c0 .189-.155.344-.344.344zm5.507 0h-2.158c-.092 0-.179-.036-.244-.101l-1.637-1.649v1.406c0 .189-.155.344-.344.344-.19 0-.344-.155-.344-.344V8.143c0-.189.155-.344.344-.344.19 0 .344.155.344.344v1.547l1.637 1.642V8.143c0-.189.155-.344.344-.344.19 0 .344.155.344.344V12.972c0 .189-.154.344-.344.344zm5.181-2.417c0 .19-.155.344-.344.344h-1.719v1.729c0 .189-.155.344-.344.344s-.344-.155-.344-.344V8.143c0-.189.155-.344.344-.344h2.063c.19 0 .344.155.344.344s-.155.344-.344.344h-1.719v1.375h1.719c.189 0 .344.155.344.344z" />
+        <svg viewBox="0 0 48 48" aria-hidden="true" {...props}>
+            <defs>
+                <mask id={maskId}>
+                    <rect width="48" height="48" fill="#FFFFFF" />
+                    <g
+                        fill="none"
+                        stroke="#000000"
+                        strokeWidth="2.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    >
+                        {letterPaths}
+                    </g>
+                </mask>
+            </defs>
+            <path fill="currentColor" mask={`url(#${maskId})`} d={bubblePath} />
+        </svg>
+    )
+}
+
+export function BrandMailIcon(props: IconProps) {
+    const uid = useId().replace(/:/g, '')
+    const gradId = `mail-bg-${uid}`
+
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" {...props}>
+            <defs>
+                <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#38BDF8" />
+                    <stop offset="50%" stopColor="#6366F1" />
+                    <stop offset="100%" stopColor="#A855F7" />
+                </linearGradient>
+            </defs>
+            <rect x="2" y="4.5" width="20" height="15" rx="4" fill={`url(#${gradId})`} />
+            <rect
+                x="2.5"
+                y="5"
+                width="19"
+                height="14"
+                rx="3.5"
+                fill="none"
+                stroke="rgba(255,255,255,0.28)"
+                strokeWidth="0.75"
+            />
+            <path
+                d="M4.2 17.2L8.8 13.1M19.8 17.2L15.2 13.1"
+                fill="none"
+                stroke="rgba(255,255,255,0.35)"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+            />
+            <path
+                d="M3.5 6.8L12 12.6L20.5 6.8"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
         </svg>
     )
 }

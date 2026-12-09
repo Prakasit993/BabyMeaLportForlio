@@ -1,5 +1,5 @@
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { createServerSupabaseForApi } from '@/lib/supabase/api-server'
 import AdminDashboard from '@/components/admin/AdminDashboard'
 import { getAdminSession } from '@/lib/auth-actions'
 
@@ -10,7 +10,8 @@ export default async function AdminPage() {
         redirect('/admin/login')
     }
 
-    const supabase = await createClient()
+    const supabase = await createServerSupabaseForApi()
+    const isStrictLockEnabled = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim())
 
     const [profileRes, experiencesRes, projectsRes, techStackRes] = await Promise.all([
         supabase.from('portfolio_profile').select('*').single(),
@@ -30,6 +31,7 @@ export default async function AdminPage() {
             experiences={experiencesRes.error ? [] : (experiencesRes.data || [])}
             projects={projectsRes.data || []}
             techStack={techStackRes.data || []}
+            isStrictLockEnabled={isStrictLockEnabled}
         />
     )
 }

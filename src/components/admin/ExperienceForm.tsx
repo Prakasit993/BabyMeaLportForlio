@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { logAudit } from '@/lib/audit'
+import { saveExperiencesAction } from '@/lib/admin-actions'
 import { useLanguage } from '@/lib/context/language-context'
 import { DEFAULT_EXPERIENCES } from '@/lib/default-data'
 import {
@@ -40,7 +39,6 @@ function isMissingTableError(msg: string): boolean {
 
 export default function ExperienceForm({
     experiences: initialExperiences,
-    userEmail,
 }: ExperienceFormProps) {
     const { t, locale } = useLanguage()
     const [items, setItems] = useState<EditableExperience[]>(() =>
@@ -63,6 +61,7 @@ export default function ExperienceForm({
         const firstKey = initialExperiences[0]?.id || 'draft-0'
         return { [firstKey]: true }
     })
+    const [editLang, setEditLang] = useState<'th' | 'en'>('th')
     const [saving, setSaving] = useState(false)
     const [status, setStatus] = useState<StatusBanner | null>(null)
     const [showMigrationHelp, setShowMigrationHelp] = useState(false)
@@ -158,8 +157,6 @@ export default function ExperienceForm({
             const validationError = validate()
             if (validationError) throw new Error(validationError)
 
-            const supabase = createClient()
-
             const normalized = items.map((exp, index) => ({
                 id: exp.id,
                 company: exp.company?.trim() || '',
@@ -182,45 +179,11 @@ export default function ExperienceForm({
                 sort_order: index + 1,
             }))
 
-            const existingRows = normalized.filter(
-                (row): row is typeof row & { id: string } =>
-                    typeof row.id === 'string' && row.id.length > 0
-            )
-            if (existingRows.length > 0) {
-                const { error: upsertError } = await supabase
-                    .from('portfolio_experiences')
-                    .upsert(existingRows, { onConflict: 'id' })
-                if (upsertError) throw upsertError
-            }
-
-            const newRows = normalized
-                .filter((row) => !row.id)
-                .map(({ id: _unused, ...rest }) => rest)
-            if (newRows.length > 0) {
-                const { error: insertError } = await supabase
-                    .from('portfolio_experiences')
-                    .insert(newRows)
-                if (insertError) throw insertError
-            }
-
-            const currentIds = existingRows.map((r) => r.id)
-            const removedIds = initialExperiences
-                .map((r) => r.id)
-                .filter((id) => !currentIds.includes(id))
-            if (removedIds.length > 0) {
-                const { error: deleteError } = await supabase
-                    .from('portfolio_experiences')
-                    .delete()
-                    .in('id', removedIds)
-                if (deleteError) throw deleteError
-            }
-
-            await logAudit({
-                action: 'UPDATE',
-                tableName: 'portfolio_experiences',
-                newData: { experiences: normalized },
-                userEmail,
+            const result = await saveExperiencesAction({
+                items: normalized,
+                initialIds: initialExperiences.map((r) => r.id),
             })
+            if (!result.ok) throw new Error(result.error || 'Save failed')
 
             setStatus({ type: 'success', text: t('admin.success') })
             router.refresh()
@@ -239,49 +202,36 @@ export default function ExperienceForm({
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-white">{t('admin.experience.title')}</h2>
+                <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+                    {locale === 'en' ? `${items.length} roles` : `${items.length} รายการ`}
+                </span>
                 <button
                     type="button"
                     onClick={addExperience}
-                    className="admin-button admin-button-secondary text-sm"
+                    className="admin-button admin-button-secondary text-xs"
                 >
                     <PlusIcon className="w-4 h-4" />
                     <span>{t('admin.add_experience')}</span>
                 </button>
             </div>
 
-            {isDraftFromDefault && !showMigrationHelp && (
-                <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-400/25 text-xs sm:text-sm text-indigo-100 leading-relaxed">
-                    {locale === 'en'
-                        ? 'Loaded NDA-safe starter experience entries. Run portfolio_experiences_create.sql once in Supabase SQL Editor, then click Save All Changes.'
-                        : 'โหลดข้อมูลประสบการณ์เริ่มต้นแบบสงวนชื่อองค์กรให้แล้ว หากยังไม่เคยสร้างตาราง ให้รันไฟล์ portfolio_experiences_create.sql ใน Supabase SQL Editor 1 ครั้ง แล้วกดบันทึกได้เลยครับ'}
-                </div>
-            )}
-
-            {showMigrationHelp && (
+            {(isDraftFromDefault || showMigrationHelp) && (
                 <div
-                    role="alert"
-                    className="p-4 rounded-2xl bg-sky-500/10 border border-sky-400/30 text-xs sm:text-sm text-sky-100 leading-relaxed"
+                    role={showMigrationHelp ? 'alert' : undefined}
+                    className="px-4 py-3 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs text-sky-100"
                 >
-                    <p className="font-bold text-white mb-1">
-                        {locale === 'en'
-                            ? 'One-time SQL migration required'
-                            : 'ยังไม่ได้สร้างตาราง portfolio_experiences ใน Supabase'}
-                    </p>
-                    <p>
-                        {locale === 'en'
-                            ? 'Run portfolio_experiences_create.sql in Supabase SQL Editor once, then click Save All Changes again.'
-                            : 'กรุณารันไฟล์ portfolio_experiences_create.sql ใน Supabase SQL Editor 1 ครั้ง แล้วกลับมากดบันทึกอีกครั้งครับ'}
-                    </p>
+                    {locale === 'en'
+                        ? 'Run portfolio_experiences_create.sql once in Supabase SQL Editor if not created yet, then save.'
+                        : 'หากยังไม่ได้รัน portfolio_experiences_create.sql ใน Supabase ให้รัน 1 ครั้งแล้วกดบันทึก'}
                 </div>
             )}
 
             {status && (
                 <div
                     role={status.type === 'error' ? 'alert' : 'status'}
-                    className={`p-4 rounded-xl text-sm font-semibold border ${
+                    className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
                         status.type === 'success'
                             ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
                             : 'bg-red-500/10 border-red-400/30 text-red-300'
@@ -291,7 +241,7 @@ export default function ExperienceForm({
                 </div>
             )}
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 {items.map((exp, index) => {
                     const isExpanded = Boolean(expandedKeys[exp._localKey])
                     const period = exp.start_date
@@ -306,33 +256,56 @@ export default function ExperienceForm({
                     return (
                         <div
                             key={exp._localKey}
-                            className="p-5 sm:p-6 bg-white/[0.03] border border-white/10 rounded-2xl"
+                            className="p-4 sm:p-5 bg-white/[0.025] border border-white/10 rounded-2xl"
                         >
-                            {/* Card Header */}
-                            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            {/* Clickable Card Header */}
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                aria-expanded={isExpanded}
+                                onClick={() =>
+                                    setExpandedKeys((prev) => ({
+                                        ...prev,
+                                        [exp._localKey]: !prev[exp._localKey],
+                                    }))
+                                }
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault()
+                                        setExpandedKeys((prev) => ({
+                                            ...prev,
+                                            [exp._localKey]: !prev[exp._localKey],
+                                        }))
+                                    }
+                                }}
+                                className="flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+                            >
                                 <div className="flex items-center gap-3 min-w-0">
-                                    <span className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center font-bold text-sm text-indigo-200 shrink-0 tabular-nums">
+                                    <span className="w-7 h-7 rounded-lg bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center font-bold text-xs text-indigo-200 shrink-0 tabular-nums">
                                         {index + 1}
                                     </span>
                                     <div className="min-w-0">
-                                        <p className="font-bold text-white text-sm sm:text-base truncate">
+                                        <p className="font-bold text-white text-sm truncate">
                                             {exp.role || (locale === 'en' ? 'Untitled Role' : 'ยังไม่มีชื่อตำแหน่ง')}
                                         </p>
-                                        <p className="text-xs text-[var(--text-muted)] truncate flex items-center gap-1.5">
-                                            <BriefcaseIcon className="w-3.5 h-3.5 shrink-0" />
+                                        <p className="text-[11px] text-[var(--text-muted)] truncate flex items-center gap-1.5">
+                                            <BriefcaseIcon className="w-3 h-3 shrink-0" />
                                             <span>{exp.company || '—'}</span>
                                             {period && <span>· {period}</span>}
                                         </p>
                                     </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div
+                                    className="flex flex-wrap items-center gap-1.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
                                     <button
                                         type="button"
                                         disabled={index === 0}
                                         onClick={() => moveItem(index, -1)}
                                         aria-label="Move up"
-                                        className="min-h-[36px] min-w-[36px] rounded-lg bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/12 disabled:opacity-35 cursor-pointer"
+                                        className="min-h-[32px] min-w-[32px] rounded-lg bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/12 disabled:opacity-35 cursor-pointer"
                                     >
                                         ↑
                                     </button>
@@ -341,7 +314,7 @@ export default function ExperienceForm({
                                         disabled={index === items.length - 1}
                                         onClick={() => moveItem(index, 1)}
                                         aria-label="Move down"
-                                        className="min-h-[36px] min-w-[36px] rounded-lg bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/12 disabled:opacity-35 cursor-pointer"
+                                        className="min-h-[32px] min-w-[32px] rounded-lg bg-white/[0.06] border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/12 disabled:opacity-35 cursor-pointer"
                                     >
                                         ↓
                                     </button>
@@ -354,10 +327,10 @@ export default function ExperienceForm({
                                             }))
                                         }
                                         aria-expanded={isExpanded}
-                                        className="min-h-[36px] px-3 rounded-lg bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 cursor-pointer"
+                                        className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.06] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-white/12 cursor-pointer"
                                     >
                                         {isExpanded
-                                            ? locale === 'en' ? 'Collapse' : 'ย่อลง'
+                                            ? locale === 'en' ? 'Collapse' : 'ย่อ'
                                             : locale === 'en' ? 'Edit' : 'แก้ไข'}
                                     </button>
 
@@ -366,14 +339,14 @@ export default function ExperienceForm({
                                             <button
                                                 type="button"
                                                 onClick={() => confirmDelete(exp._localKey)}
-                                                className="min-h-[36px] px-3 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 cursor-pointer"
+                                                className="min-h-[32px] px-2.5 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-600 cursor-pointer"
                                             >
-                                                {locale === 'en' ? 'Confirm' : 'ยืนยันลบ'}
+                                                {locale === 'en' ? 'Confirm' : 'ยืนยัน'}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setPendingDeleteKey(null)}
-                                                className="min-h-[36px] px-3 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold cursor-pointer"
+                                                className="min-h-[32px] px-2.5 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold cursor-pointer"
                                             >
                                                 {locale === 'en' ? 'Cancel' : 'ยกเลิก'}
                                             </button>
@@ -383,7 +356,7 @@ export default function ExperienceForm({
                                             type="button"
                                             onClick={() => setPendingDeleteKey(exp._localKey)}
                                             aria-label="Delete experience"
-                                            className="min-h-[36px] px-2.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 inline-flex items-center cursor-pointer"
+                                            className="min-h-[32px] px-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 inline-flex items-center cursor-pointer"
                                         >
                                             <TrashIcon className="w-3.5 h-3.5" />
                                         </button>
@@ -392,15 +365,15 @@ export default function ExperienceForm({
                             </div>
 
                             {isExpanded && (
-                                <div className="space-y-5 pt-4 border-t border-white/[0.08]">
+                                <div className="space-y-4 mt-4 pt-4 border-t border-white/[0.08]">
                                     {/* Dates + Employment Type */}
-                                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                         <div>
                                             <label
                                                 htmlFor={`exp-type-${exp._localKey}`}
                                                 className="admin-label"
                                             >
-                                                {locale === 'en' ? 'Employment Type' : 'ประเภทงาน'}
+                                                {locale === 'en' ? 'Type' : 'ประเภท'}
                                             </label>
                                             <select
                                                 id={`exp-type-${exp._localKey}`}
@@ -427,7 +400,7 @@ export default function ExperienceForm({
                                                 htmlFor={`exp-start-${exp._localKey}`}
                                                 className="admin-label"
                                             >
-                                                {locale === 'en' ? 'Start Date *' : 'วันเริ่มงาน *'}
+                                                {locale === 'en' ? 'Start *' : 'เริ่ม *'}
                                             </label>
                                             <input
                                                 id={`exp-start-${exp._localKey}`}
@@ -450,7 +423,7 @@ export default function ExperienceForm({
                                                 htmlFor={`exp-end-${exp._localKey}`}
                                                 className="admin-label"
                                             >
-                                                {locale === 'en' ? 'End Date' : 'วันสิ้นสุด'}
+                                                {locale === 'en' ? 'End' : 'สิ้นสุด'}
                                             </label>
                                             <input
                                                 id={`exp-end-${exp._localKey}`}
@@ -469,7 +442,7 @@ export default function ExperienceForm({
                                         </div>
 
                                         <div className="flex items-end pb-2">
-                                            <label className="inline-flex items-center gap-2.5 text-sm font-semibold text-emerald-300 cursor-pointer select-none">
+                                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-300 cursor-pointer select-none">
                                                 <input
                                                     type="checkbox"
                                                     checked={Boolean(exp.is_current)}
@@ -490,167 +463,190 @@ export default function ExperienceForm({
                                                     className="accent-emerald-500 w-4 h-4 rounded"
                                                 />
                                                 <span>
-                                                    {locale === 'en' ? 'Current role' : 'ทำงานอยู่ปัจจุบัน'}
+                                                    {locale === 'en' ? 'Current' : 'ปัจจุบัน'}
                                                 </span>
                                             </label>
                                         </div>
                                     </div>
 
-                                    {/* TH vs EN Content */}
-                                    <div className="grid md:grid-cols-2 gap-6 pt-4 border-t border-white/[0.08]">
-                                        {/* Thai */}
-                                        <div className="space-y-4">
-                                            <h4 className="admin-section-header text-indigo-300">
-                                                {t('admin.content.thai')}
-                                            </h4>
-                                            <div>
-                                                <label className="admin-label">ตำแหน่ง (TH) *</label>
-                                                <input
-                                                    type="text"
-                                                    value={exp.role || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'role', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="IT Support & Digital Marketing Systems"
-                                                    required
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="admin-label">บริษัท / องค์กร (TH) *</label>
-                                                <input
-                                                    type="text"
-                                                    value={exp.company || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'company', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="กลุ่มธุรกิจคลินิกศัลยกรรมและสุขภาพ (สงวนชื่อองค์กร)"
-                                                    required
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="admin-label">สถานที่ (TH)</label>
-                                                <input
-                                                    type="text"
-                                                    value={exp.location || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'location', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="กรุงเทพมหานคร"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="admin-label">สรุปบทบาทสั้น ๆ (TH)</label>
-                                                <textarea
-                                                    rows={3}
-                                                    value={exp.summary || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'summary', e.target.value)
-                                                    }
-                                                    className="admin-input resize-y"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="admin-label">
-                                                    หน้าที่และผลงานเด่น (TH — 1 บรรทัด = 1 ข้อ)
-                                                </label>
-                                                <textarea
-                                                    rows={5}
-                                                    value={(exp.highlights || []).join('\n')}
-                                                    onChange={(e) =>
-                                                        updateField(
-                                                            exp._localKey,
-                                                            'highlights',
-                                                            e.target.value.split('\n')
-                                                        )
-                                                    }
-                                                    className="admin-input resize-y"
-                                                    placeholder="หัวข้อ: รายละเอียดผลงาน..."
-                                                />
+                                    {/* Language Toggle + Single-Language Fields */}
+                                    <div className="pt-3 border-t border-white/[0.08] space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                                {editLang === 'th' ? t('admin.content.thai') : t('admin.content.english')}
+                                            </span>
+                                            <div className="inline-flex p-0.5 rounded-lg bg-white/[0.04] border border-white/10 gap-0.5">
+                                                {(['th', 'en'] as const).map((langKey) => (
+                                                    <button
+                                                        key={langKey}
+                                                        type="button"
+                                                        aria-pressed={editLang === langKey}
+                                                        onClick={() => setEditLang(langKey)}
+                                                        className={`min-h-[26px] px-2.5 rounded-md text-[11px] font-bold uppercase transition-all cursor-pointer ${
+                                                            editLang === langKey
+                                                                ? 'bg-[var(--accent-primary)] text-white'
+                                                                : 'text-[var(--text-muted)] hover:text-white'
+                                                        }`}
+                                                    >
+                                                        {langKey}
+                                                    </button>
+                                                ))}
                                             </div>
                                         </div>
 
-                                        {/* English */}
-                                        <div className="space-y-4">
-                                            <h4 className="admin-section-header text-violet-300">
-                                                {t('admin.content.english')}
-                                            </h4>
-                                            <div>
-                                                <label className="admin-label">Role Title (EN)</label>
-                                                <input
-                                                    type="text"
-                                                    value={exp.role_en || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'role_en', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="IT Operations & Marketing Data Specialist"
-                                                />
+                                        {editLang === 'th' ? (
+                                            <div className="space-y-3">
+                                                <div className="grid sm:grid-cols-3 gap-3">
+                                                    <div>
+                                                        <label className="admin-label">ตำแหน่ง (TH) *</label>
+                                                        <input
+                                                            type="text"
+                                                            value={exp.role || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'role', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="IT Support & Marketing Data"
+                                                            required
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="admin-label">องค์กร (TH) *</label>
+                                                        <input
+                                                            type="text"
+                                                            value={exp.company || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'company', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="ชื่อองค์กร (หรือระบุแบบไม่เปิดเผย)"
+                                                            required
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="admin-label">สถานที่ (TH)</label>
+                                                        <input
+                                                            type="text"
+                                                            value={exp.location || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'location', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="กรุงเทพมหานคร"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div className="grid md:grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label className="admin-label">สรุป (TH)</label>
+                                                        <textarea
+                                                            rows={4}
+                                                            value={exp.summary || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'summary', e.target.value)
+                                                            }
+                                                            className="admin-input resize-y"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="admin-label">
+                                                            ผลงานเด่น (TH · บรรทัดละข้อ)
+                                                        </label>
+                                                        <textarea
+                                                            rows={4}
+                                                            value={(exp.highlights || []).join('\n')}
+                                                            onChange={(e) =>
+                                                                updateField(
+                                                                    exp._localKey,
+                                                                    'highlights',
+                                                                    e.target.value.split('\n')
+                                                                )
+                                                            }
+                                                            className="admin-input resize-y"
+                                                            placeholder="หัวข้อ: รายละเอียด..."
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <label className="admin-label">Company / Organization (EN)</label>
-                                                <input
-                                                    type="text"
-                                                    value={exp.company_en || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'company_en', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="Healthcare & Aesthetic Clinic Group (Confidential)"
-                                                />
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="grid sm:grid-cols-3 gap-3">
+                                                    <div>
+                                                        <label className="admin-label">Role (EN)</label>
+                                                        <input
+                                                            type="text"
+                                                            value={exp.role_en || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'role_en', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="IT Operations & Marketing Data"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="admin-label">Organization (EN)</label>
+                                                        <input
+                                                            type="text"
+                                                            value={exp.company_en || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'company_en', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="Organization / Group"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="admin-label">Location (EN)</label>
+                                                        <input
+                                                            type="text"
+                                                            value={exp.location_en || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'location_en', e.target.value)
+                                                            }
+                                                            className="admin-input"
+                                                            placeholder="Bangkok, Thailand"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div className="grid md:grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label className="admin-label">Summary (EN)</label>
+                                                        <textarea
+                                                            rows={4}
+                                                            value={exp.summary_en || ''}
+                                                            onChange={(e) =>
+                                                                updateField(exp._localKey, 'summary_en', e.target.value)
+                                                            }
+                                                            className="admin-input resize-y"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="admin-label">
+                                                            Highlights (EN · 1 per line)
+                                                        </label>
+                                                        <textarea
+                                                            rows={4}
+                                                            value={(exp.highlights_en || []).join('\n')}
+                                                            onChange={(e) =>
+                                                                updateField(
+                                                                    exp._localKey,
+                                                                    'highlights_en',
+                                                                    e.target.value.split('\n')
+                                                                )
+                                                            }
+                                                            className="admin-input resize-y"
+                                                            placeholder="Area: Details..."
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <label className="admin-label">Location (EN)</label>
-                                                <input
-                                                    type="text"
-                                                    value={exp.location_en || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'location_en', e.target.value)
-                                                    }
-                                                    className="admin-input"
-                                                    placeholder="Bangkok, Thailand"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="admin-label">Role Summary (EN)</label>
-                                                <textarea
-                                                    rows={3}
-                                                    value={exp.summary_en || ''}
-                                                    onChange={(e) =>
-                                                        updateField(exp._localKey, 'summary_en', e.target.value)
-                                                    }
-                                                    className="admin-input resize-y"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="admin-label">
-                                                    Key Responsibilities & Impact (EN — 1 line per bullet)
-                                                </label>
-                                                <textarea
-                                                    rows={5}
-                                                    value={(exp.highlights_en || []).join('\n')}
-                                                    onChange={(e) =>
-                                                        updateField(
-                                                            exp._localKey,
-                                                            'highlights_en',
-                                                            e.target.value.split('\n')
-                                                        )
-                                                    }
-                                                    className="admin-input resize-y"
-                                                    placeholder="Area: Achievement details..."
-                                                />
-                                            </div>
-                                        </div>
+                                        )}
                                     </div>
 
                                     {/* Tech & Tools Used */}
-                                    <div className="pt-4 border-t border-white/[0.08]">
+                                    <div className="pt-3 border-t border-white/[0.08]">
                                         <label className="admin-label">
-                                            {locale === 'en'
-                                                ? 'Tools & Technologies Used (comma separated)'
-                                                : 'เครื่องมือและเทคโนโลยีที่ใช้ (คั่นด้วย ,)'}
+                                            {locale === 'en' ? 'Tools (comma separated)' : 'เครื่องมือ (คั่นด้วย ,)'}
                                         </label>
                                         <input
                                             type="text"
@@ -666,7 +662,7 @@ export default function ExperienceForm({
                                                 )
                                             }
                                             className="admin-input"
-                                            placeholder="PHP / Laravel, WordPress, Cloudflare, NAS, Supabase, Claude AI, Meta Ads"
+                                            placeholder="n8n, Supabase, Cloudflare, WordPress"
                                         />
                                     </div>
                                 </div>
@@ -676,8 +672,13 @@ export default function ExperienceForm({
                 })}
             </div>
 
-            <div className="flex justify-end pt-2">
-                <button type="submit" disabled={saving} className="admin-button min-w-[200px]">
+            <div className="admin-sticky-bar">
+                <span className="text-xs text-[var(--text-muted)] truncate">
+                    {status
+                        ? status.text
+                        : locale === 'en' ? `${items.length} roles ready` : `ทั้งหมด ${items.length} รายการ`}
+                </span>
+                <button type="submit" disabled={saving} className="admin-button shrink-0 min-w-[140px]">
                     {saving ? t('admin.loading') : t('admin.save_all')}
                 </button>
             </div>

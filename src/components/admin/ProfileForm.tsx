@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { createClient } from '@/lib/supabase/client'
-import { logAudit } from '@/lib/audit'
+import { saveProfileAction } from '@/lib/admin-actions'
+import { uploadAdminFile } from '@/lib/admin-upload'
 import { useLanguage } from '@/lib/context/language-context'
 import { buildDownloadHref, formatFileSize } from '@/lib/format'
 import {
@@ -29,8 +29,13 @@ interface StatusBanner {
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024 // 2 MB
 const MAX_DOC_BYTES = 10 * 1024 * 1024 // 10 MB
 
-export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
+type ProfileSection = 'basic' | 'contact' | 'files'
+type EditLang = 'th' | 'en'
+
+export default function ProfileForm({ profile }: ProfileFormProps) {
     const { t, locale } = useLanguage()
+    const [activeSection, setActiveSection] = useState<ProfileSection>('basic')
+    const [editLang, setEditLang] = useState<EditLang>('th')
     const [saving, setSaving] = useState(false)
     const [uploadingAvatar, setUploadingAvatar] = useState(false)
     const [uploadingResume, setUploadingResume] = useState(false)
@@ -68,6 +73,16 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
     })
 
     const isUploading = uploadingAvatar || uploadingResume || uploadingDoc
+    const fileCount = documents.length + (resumeUrl ? 1 : 0)
+
+    const sections: Array<{ id: ProfileSection; label: string }> = [
+        { id: 'basic', label: locale === 'en' ? 'Profile' : 'ข้อมูลหลัก' },
+        { id: 'contact', label: locale === 'en' ? 'Contact' : 'ติดต่อ' },
+        {
+            id: 'files',
+            label: locale === 'en' ? `Files (${fileCount})` : `ไฟล์ (${fileCount})`,
+        },
+    ]
 
     function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
         const { name, value } = e.target
@@ -97,27 +112,15 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
         setUploadingAvatar(true)
         setStatus(null)
         try {
-            const supabase = createClient()
-            const fileExt = file.name.split('.').pop() || 'png'
-            const fileName = `avatar-${Date.now()}.${fileExt}`
-
-            const { error: uploadError } = await supabase.storage
-                .from('portfolio')
-                .upload(fileName, file, { upsert: true })
-
-            if (uploadError) throw new Error(uploadError.message)
-
-            const {
-                data: { publicUrl },
-            } = supabase.storage.from('portfolio').getPublicUrl(fileName)
+            const { publicUrl } = await uploadAdminFile(file, 'avatar')
 
             setAvatarPreview(publicUrl)
             setStatus({
                 type: 'success',
                 text:
                     locale === 'en'
-                        ? 'Avatar uploaded. Click Save Changes to persist.'
-                        : 'อัปโหลดรูปโปรไฟล์แล้ว กดบันทึกการเปลี่ยนแปลงเพื่อยืนยัน',
+                        ? 'Avatar uploaded. Click Save to persist.'
+                        : 'อัปโหลดรูปโปรไฟล์แล้ว กดบันทึกเพื่อยืนยัน',
             })
         } catch (error) {
             const msg = error instanceof Error ? error.message : ''
@@ -146,28 +149,16 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
         setUploadingResume(true)
         setStatus(null)
         try {
-            const supabase = createClient()
-            const fileExt = file.name.split('.').pop()?.toLowerCase() || 'pdf'
-            const storagePath = `documents/resume-${Date.now()}.${fileExt}`
-
-            const { error: uploadError } = await supabase.storage
-                .from('portfolio')
-                .upload(storagePath, file, { upsert: true })
-
-            if (uploadError) throw new Error(uploadError.message)
-
-            const {
-                data: { publicUrl },
-            } = supabase.storage.from('portfolio').getPublicUrl(storagePath)
+            const { publicUrl, fileName } = await uploadAdminFile(file, 'resume')
 
             setResumeUrl(publicUrl)
-            setResumeFilename(file.name)
+            setResumeFilename(fileName)
             setStatus({
                 type: 'success',
                 text:
                     locale === 'en'
-                        ? 'Resume uploaded. Click Save Changes to publish it.'
-                        : 'อัปโหลดไฟล์ Resume แล้ว กดบันทึกการเปลี่ยนแปลงเพื่อเผยแพร่บนหน้าเว็บ',
+                        ? 'Resume uploaded. Click Save to publish it.'
+                        : 'อัปโหลดไฟล์ Resume แล้ว กดบันทึกเพื่อเผยแพร่บนหน้าเว็บ',
             })
         } catch (error) {
             const msg = error instanceof Error ? error.message : ''
@@ -196,28 +187,16 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
         setUploadingDoc(true)
         setStatus(null)
         try {
-            const supabase = createClient()
-            const fileExt = file.name.split('.').pop()?.toLowerCase() || 'pdf'
-            const storagePath = `documents/doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${fileExt}`
+            const { publicUrl, fileName, fileSize } = await uploadAdminFile(file, 'document')
 
-            const { error: uploadError } = await supabase.storage
-                .from('portfolio')
-                .upload(storagePath, file, { upsert: true })
-
-            if (uploadError) throw new Error(uploadError.message)
-
-            const {
-                data: { publicUrl },
-            } = supabase.storage.from('portfolio').getPublicUrl(storagePath)
-
-            const baseLabel = file.name.replace(/\.[^/.]+$/, '')
+            const baseLabel = fileName.replace(/\.[^/.]+$/, '')
             const nextDoc: DownloadableDocument = {
                 id: `doc-${Date.now()}`,
                 title: newDocTitle.trim() || baseLabel,
                 title_en: newDocTitleEn.trim() || newDocTitle.trim() || baseLabel,
                 file_url: publicUrl,
-                file_name: file.name,
-                file_size: file.size,
+                file_name: fileName,
+                file_size: fileSize,
                 category: 'portfolio',
             }
 
@@ -228,8 +207,8 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
                 type: 'success',
                 text:
                     locale === 'en'
-                        ? 'Document added. Click Save Changes to publish it.'
-                        : 'เพิ่มเอกสารแล้ว กดบันทึกการเปลี่ยนแปลงเพื่อเผยแพร่',
+                        ? 'Document added. Click Save to publish it.'
+                        : 'เพิ่มเอกสารแล้ว กดบันทึกเพื่อเผยแพร่',
             })
         } catch (error) {
             const msg = error instanceof Error ? error.message : ''
@@ -253,8 +232,6 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
         setStatus(null)
 
         try {
-            const supabase = createClient()
-
             const profileData = {
                 full_name: formData.full_name,
                 full_name_en: formData.full_name_en,
@@ -280,37 +257,13 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
                 },
             }
 
-            if (profile?.id) {
-                const { error } = await supabase
-                    .from('portfolio_profile')
-                    .update(profileData)
-                    .eq('id', profile.id)
-                if (error) throw error
+            const result = await saveProfileAction({
+                profileId: profile?.id,
+                oldData: profile ? (profile as unknown as Record<string, unknown>) : null,
+                profileData,
+            })
 
-                await logAudit({
-                    action: 'UPDATE',
-                    tableName: 'portfolio_profile',
-                    recordId: profile.id,
-                    oldData: profile as unknown as Record<string, unknown>,
-                    newData: profileData,
-                    userEmail,
-                })
-            } else {
-                const { data: newProfile, error } = await supabase
-                    .from('portfolio_profile')
-                    .insert([profileData])
-                    .select()
-                    .single()
-                if (error) throw error
-
-                await logAudit({
-                    action: 'INSERT',
-                    tableName: 'portfolio_profile',
-                    recordId: newProfile?.id,
-                    newData: profileData,
-                    userEmail,
-                })
-            }
+            if (!result.ok) throw new Error(result.error || 'Save failed')
 
             setStatus({ type: 'success', text: t('admin.success') })
             router.refresh()
@@ -326,22 +279,64 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-white">{t('admin.profile.title')}</h2>
-                <button
-                    type="submit"
-                    disabled={saving || isUploading}
-                    className="admin-button text-sm"
+        <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Compact Toolbar: Sub-tabs + TH/EN Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+                <div
+                    role="tablist"
+                    aria-label={locale === 'en' ? 'Profile sections' : 'หมวดข้อมูลโปรไฟล์'}
+                    className="inline-flex p-1 rounded-xl bg-white/[0.04] border border-white/10 gap-1"
                 >
-                    {saving ? t('admin.loading') : t('admin.save')}
-                </button>
+                    {sections.map((sec) => {
+                        const active = activeSection === sec.id
+                        return (
+                            <button
+                                key={sec.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                onClick={() => setActiveSection(sec.id)}
+                                className={`min-h-[34px] px-3.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                    active
+                                        ? 'bg-indigo-500/25 border border-indigo-400/40 text-white shadow-sm'
+                                        : 'border border-transparent text-[var(--text-secondary)] hover:text-white'
+                                }`}
+                            >
+                                {sec.label}
+                            </button>
+                        )
+                    })}
+                </div>
+
+                {activeSection === 'basic' && (
+                    <div
+                        role="group"
+                        aria-label={locale === 'en' ? 'Edit language' : 'ภาษาที่แก้ไข'}
+                        className="inline-flex p-1 rounded-xl bg-white/[0.04] border border-white/10 gap-1"
+                    >
+                        {(['th', 'en'] as const).map((langKey) => (
+                            <button
+                                key={langKey}
+                                type="button"
+                                aria-pressed={editLang === langKey}
+                                onClick={() => setEditLang(langKey)}
+                                className={`min-h-[30px] px-3 rounded-lg text-xs font-bold uppercase transition-all cursor-pointer ${
+                                    editLang === langKey
+                                        ? 'bg-[var(--accent-primary)] text-white'
+                                        : 'text-[var(--text-muted)] hover:text-white'
+                                }`}
+                            >
+                                {langKey}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {status && (
                 <div
                     role={status.type === 'error' ? 'alert' : 'status'}
-                    className={`p-4 rounded-xl text-sm font-semibold border ${
+                    className={`px-4 py-3 rounded-xl text-xs font-semibold border ${
                         status.type === 'success'
                             ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
                             : 'bg-red-500/10 border-red-400/30 text-red-300'
@@ -351,481 +346,267 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
                 </div>
             )}
 
-            {/* Avatar Upload */}
-            <div className="p-6 bg-white/[0.03] border border-white/10 rounded-2xl">
-                <label className="admin-label" htmlFor="avatar-upload">
-                    {locale === 'en' ? 'Profile Avatar' : 'รูปโปรไฟล์'}
-                </label>
-                <div className="flex flex-wrap items-center gap-5">
-                    <div className="relative w-24 h-24 rounded-full overflow-hidden border-2 border-white/15 bg-white/[0.04] shrink-0">
-                        {avatarPreview ? (
-                            <Image src={avatarPreview} alt="Avatar preview" fill className="object-cover" />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)]">
-                                <UserIcon className="w-10 h-10" />
+            {/* Tab 1: Basic Info + Avatar (Single language at a time) */}
+            {activeSection === 'basic' && (
+                <div className="space-y-5">
+                    {/* Compact Avatar Bar */}
+                    <div className="p-4 bg-white/[0.025] border border-white/10 rounded-2xl flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                            <div className="relative w-16 h-16 rounded-full overflow-hidden border border-white/20 bg-white/[0.04] shrink-0">
+                                {avatarPreview ? (
+                                    <Image src={avatarPreview} alt="Avatar preview" fill className="object-cover" />
+                                ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)]">
+                                        <UserIcon className="w-7 h-7" />
+                                    </div>
+                                )}
                             </div>
-                        )}
-                    </div>
-                    <div className="flex flex-col gap-2">
-                        <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleAvatarUpload}
-                            className="hidden"
-                            id="avatar-upload"
-                            disabled={uploadingAvatar}
-                        />
-                        <div className="flex flex-wrap items-center gap-2">
+                            <div>
+                                <p className="text-sm font-semibold text-white">
+                                    {locale === 'en' ? 'Avatar' : 'รูปโปรไฟล์'}
+                                </p>
+                                <p className="text-[11px] text-[var(--text-muted)]">PNG / JPG / WebP ≤ 2 MB</p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleAvatarUpload}
+                                className="hidden"
+                                id="avatar-upload"
+                                disabled={uploadingAvatar}
+                            />
                             <label
                                 htmlFor="avatar-upload"
-                                className="admin-button admin-button-secondary cursor-pointer text-sm"
+                                className="admin-button admin-button-secondary cursor-pointer text-xs"
                             >
                                 {uploadingAvatar
                                     ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
-                                    : locale === 'en' ? 'Choose Image' : 'เลือกรูปภาพ'}
+                                    : locale === 'en' ? 'Change' : 'เปลี่ยนรูป'}
                             </label>
                             {avatarPreview && (
                                 <button
                                     type="button"
                                     onClick={() => setAvatarPreview('')}
-                                    className="min-h-[44px] px-4 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold transition-colors cursor-pointer"
+                                    className="min-h-[40px] px-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold transition-colors cursor-pointer"
                                 >
-                                    {locale === 'en' ? 'Remove' : 'ลบรูป'}
+                                    {locale === 'en' ? 'Remove' : 'ลบ'}
                                 </button>
                             )}
                         </div>
-                        <p className="text-xs text-[var(--text-muted)]">
-                            {locale === 'en' ? 'PNG, JPG, WebP up to 2 MB' : 'รองรับ PNG, JPG, WebP ขนาดไม่เกิน 2 MB'}
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Resume & Downloadable Files Manager */}
-            <div className="p-6 bg-white/[0.03] border border-white/10 rounded-2xl space-y-6">
-                <h3 className="admin-section-header text-cyan-300">
-                    {locale === 'en' ? 'Resume & Downloadable Documents' : 'ไฟล์ Resume และเอกสารสำหรับให้ดาวน์โหลด'}
-                </h3>
-
-                {/* Official Resume PDF */}
-                <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 flex items-center justify-center shrink-0">
-                            <FileTextIcon className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-sm font-bold text-white">
-                                {locale === 'en' ? 'Official Resume / CV File' : 'ไฟล์ Resume / CV หลัก'}
-                            </p>
-                            <p className="text-xs text-[var(--text-muted)] truncate">
-                                {resumeUrl
-                                    ? resumeFilename || 'Resume.pdf'
-                                    : locale === 'en'
-                                      ? 'No PDF uploaded yet (visitors can still use the live /resume A4 page)'
-                                      : 'ยังไม่ได้อัปโหลดไฟล์ PDF (ผู้ชมยังสามารถพิมพ์/บันทึก PDF จากหน้า /resume ได้)'}
-                            </p>
-                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <input
-                            id="resume-file-upload"
-                            type="file"
-                            accept=".pdf,.doc,.docx"
-                            className="hidden"
-                            disabled={uploadingResume}
-                            onChange={handleResumeUpload}
-                        />
-                        <label
-                            htmlFor="resume-file-upload"
-                            className="admin-button admin-button-secondary cursor-pointer text-xs"
-                        >
-                            <UploadIcon className="w-4 h-4" />
-                            <span>
-                                {uploadingResume
-                                    ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
-                                    : resumeUrl
-                                      ? locale === 'en' ? 'Replace Resume' : 'เปลี่ยนไฟล์ Resume'
-                                      : locale === 'en' ? 'Upload Resume (PDF)' : 'อัปโหลด Resume (PDF)'}
-                            </span>
-                        </label>
-                        {resumeUrl && (
-                            <>
-                                <a
-                                    href={buildDownloadHref(resumeUrl, resumeFilename || 'Resume.pdf')}
-                                    className="min-h-[42px] px-3.5 rounded-xl bg-indigo-500/20 border border-indigo-400/35 text-indigo-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                                >
-                                    <DownloadIcon className="w-4 h-4" />
-                                    <span>{locale === 'en' ? 'Test' : 'ทดสอบโหลด'}</span>
-                                </a>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setResumeUrl('')
-                                        setResumeFilename('')
-                                    }}
-                                    className="min-h-[42px] px-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold cursor-pointer"
-                                >
-                                    {locale === 'en' ? 'Remove' : 'ลบออก'}
-                                </button>
-                            </>
-                        )}
-                    </div>
-                </div>
-
-                {/* Extra Downloadable Documents */}
-                <div className="space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                        {locale === 'en'
-                            ? 'Additional Downloads (Portfolio Deck, Company Profile, Certificates)'
-                            : 'เอกสารเพิ่มเติม (Portfolio Deck, โปรไฟล์บริษัท, ใบรับรอง)'}
-                    </p>
-
-                    <div className="grid sm:grid-cols-3 gap-3 items-end">
-                        <div>
-                            <label htmlFor="new-doc-title-th" className="admin-label">
-                                {locale === 'en' ? 'Document Title (TH)' : 'ชื่อเอกสาร (TH)'}
-                            </label>
-                            <input
-                                id="new-doc-title-th"
-                                type="text"
-                                value={newDocTitle}
-                                onChange={(e) => setNewDocTitle(e.target.value)}
-                                className="admin-input"
-                                placeholder="เช่น Company Profile / Portfolio PDF"
-                            />
-                        </div>
-                        <div>
-                            <label htmlFor="new-doc-title-en" className="admin-label">
-                                {locale === 'en' ? 'Document Title (EN)' : 'ชื่อเอกสาร (EN)'}
-                            </label>
-                            <input
-                                id="new-doc-title-en"
-                                type="text"
-                                value={newDocTitleEn}
-                                onChange={(e) => setNewDocTitleEn(e.target.value)}
-                                className="admin-input"
-                                placeholder="e.g., Portfolio Deck 2026"
-                            />
-                        </div>
-                        <div>
-                            <input
-                                id="extra-doc-upload"
-                                type="file"
-                                accept=".pdf,.doc,.docx,.ppt,.pptx,.xlsx,.zip,.png,.jpg,.jpeg"
-                                className="hidden"
-                                disabled={uploadingDoc}
-                                onChange={handleExtraDocumentUpload}
-                            />
-                            <label
-                                htmlFor="extra-doc-upload"
-                                className="admin-button admin-button-secondary w-full cursor-pointer text-xs"
-                            >
-                                <UploadIcon className="w-4 h-4" />
-                                <span>
-                                    {uploadingDoc
-                                        ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
-                                        : locale === 'en' ? 'Upload & Add File' : 'อัปโหลดและเพิ่มไฟล์'}
-                                </span>
-                            </label>
-                        </div>
-                    </div>
-
-                    {documents.length > 0 && (
-                        <div className="space-y-2 pt-2">
-                            {documents.map((doc) => (
-                                <div
-                                    key={doc.id}
-                                    className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex flex-wrap items-center justify-between gap-3"
-                                >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <FileTextIcon className="w-4 h-4 text-violet-300 shrink-0" />
-                                        <div className="min-w-0">
-                                            <p className="text-sm font-semibold text-white truncate">
-                                                {doc.title}
-                                                {doc.title_en && doc.title_en !== doc.title
-                                                    ? ` / ${doc.title_en}`
-                                                    : ''}
-                                            </p>
-                                            <p className="text-xs text-[var(--text-muted)] truncate">
-                                                {doc.file_name}
-                                                {doc.file_size ? ` · ${formatFileSize(doc.file_size)}` : ''}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <a
-                                            href={buildDownloadHref(doc.file_url, doc.file_name)}
-                                            className="min-h-[36px] px-3 rounded-lg bg-white/[0.06] hover:bg-white/12 text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5"
-                                        >
-                                            <DownloadIcon className="w-3.5 h-3.5" />
-                                            <span>{locale === 'en' ? 'Download' : 'โหลด'}</span>
-                                        </a>
-                                        <button
-                                            type="button"
-                                            onClick={() => removeDocument(doc.id)}
-                                            aria-label={locale === 'en' ? 'Remove document' : 'ลบเอกสาร'}
-                                            className="min-h-[36px] min-w-[36px] rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-300 flex items-center justify-center cursor-pointer"
-                                        >
-                                            <TrashIcon className="w-4 h-4" />
-                                        </button>
-                                    </div>
+                    {/* Single-Language Form Fields */}
+                    {editLang === 'th' ? (
+                        <div className="space-y-4">
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="profile-full-name" className="admin-label">
+                                        ชื่อ-นามสกุล (TH)
+                                    </label>
+                                    <input
+                                        id="profile-full-name"
+                                        type="text"
+                                        name="full_name"
+                                        value={formData.full_name}
+                                        onChange={handleChange}
+                                        className="admin-input"
+                                        placeholder="ประกาศิต กางถิ่น"
+                                    />
                                 </div>
-                            ))}
+                                <div>
+                                    <label htmlFor="profile-headline" className="admin-label">
+                                        หัวข้อหลัก (Headline TH)
+                                    </label>
+                                    <input
+                                        id="profile-headline"
+                                        type="text"
+                                        name="headline"
+                                        value={formData.headline}
+                                        onChange={handleChange}
+                                        className="admin-input"
+                                        placeholder="พัฒนาระบบข้อมูล และการตลาด"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label htmlFor="profile-tagline" className="admin-label">
+                                    คำโปรย (Tagline TH)
+                                </label>
+                                <input
+                                    id="profile-tagline"
+                                    type="text"
+                                    name="tagline"
+                                    value={formData.tagline}
+                                    onChange={handleChange}
+                                    className="admin-input"
+                                    placeholder="เชื่อมต่อและพัฒนาระบบธุรกิจด้วยเทคโนโลยีอัตโนมัติ"
+                                />
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="profile-intro" className="admin-label">
+                                        แนะนำตัว (TH)
+                                    </label>
+                                    <textarea
+                                        id="profile-intro"
+                                        name="introduction"
+                                        value={formData.introduction}
+                                        onChange={handleChange}
+                                        rows={5}
+                                        className="admin-input resize-y"
+                                        placeholder="แนะนำตัวและประสบการณ์..."
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="profile-philosophy" className="admin-label">
+                                        แนวคิดการทำงาน (TH)
+                                    </label>
+                                    <textarea
+                                        id="profile-philosophy"
+                                        name="philosophy"
+                                        value={formData.philosophy}
+                                        onChange={handleChange}
+                                        rows={5}
+                                        className="admin-input resize-y"
+                                        placeholder="แนวคิดในการพัฒนาระบบ..."
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="profile-full-name-en" className="admin-label">
+                                        Full Name (EN)
+                                    </label>
+                                    <input
+                                        id="profile-full-name-en"
+                                        type="text"
+                                        name="full_name_en"
+                                        value={formData.full_name_en}
+                                        onChange={handleChange}
+                                        className="admin-input"
+                                        placeholder="Prakasit Kangthin"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="profile-headline-en" className="admin-label">
+                                        Headline (EN)
+                                    </label>
+                                    <input
+                                        id="profile-headline-en"
+                                        type="text"
+                                        name="headline_en"
+                                        value={formData.headline_en}
+                                        onChange={handleChange}
+                                        className="admin-input"
+                                        placeholder="IT Operations, Web & Marketing Data"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label htmlFor="profile-tagline-en" className="admin-label">
+                                    Tagline (EN)
+                                </label>
+                                <input
+                                    id="profile-tagline-en"
+                                    type="text"
+                                    name="tagline_en"
+                                    value={formData.tagline_en}
+                                    onChange={handleChange}
+                                    className="admin-input"
+                                    placeholder="Connecting business workflows through automation..."
+                                />
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="profile-intro-en" className="admin-label">
+                                        Introduction (EN)
+                                    </label>
+                                    <textarea
+                                        id="profile-intro-en"
+                                        name="introduction_en"
+                                        value={formData.introduction_en}
+                                        onChange={handleChange}
+                                        rows={5}
+                                        className="admin-input resize-y"
+                                        placeholder="Short bio and experience..."
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="profile-philosophy-en" className="admin-label">
+                                        Philosophy (EN)
+                                    </label>
+                                    <textarea
+                                        id="profile-philosophy-en"
+                                        name="philosophy_en"
+                                        value={formData.philosophy_en}
+                                        onChange={handleChange}
+                                        rows={5}
+                                        className="admin-input resize-y"
+                                        placeholder="Engineering philosophy..."
+                                    />
+                                </div>
+                            </div>
                         </div>
                     )}
                 </div>
-            </div>
+            )}
 
-            {/* Name */}
-            <div className="grid md:grid-cols-2 gap-6 p-6 bg-white/[0.03] border border-white/10 rounded-2xl">
-                <div className="space-y-4">
-                    <h3 className="admin-section-header text-indigo-300">{t('admin.content.thai')}</h3>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-full-name" className="admin-label">
-                            ชื่อ-นามสกุล (TH)
+            {/* Tab 2: Contact & Social Links */}
+            {activeSection === 'contact' && (
+                <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                        <label htmlFor="profile-email" className="admin-label">
+                            Email
                         </label>
                         <input
-                            id="profile-full-name"
+                            id="profile-email"
+                            type="email"
+                            name="email"
+                            value={formData.email}
+                            onChange={handleChange}
+                            className="admin-input"
+                            placeholder="your.email@example.com"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="profile-phone" className="admin-label">
+                            {locale === 'en' ? 'Phone' : 'เบอร์โทร'}
+                        </label>
+                        <input
+                            id="profile-phone"
+                            type="tel"
+                            name="phone"
+                            value={formData.phone}
+                            onChange={handleChange}
+                            className="admin-input"
+                            placeholder="+66 99-123-4567"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="profile-age" className="admin-label">
+                            {locale === 'en' ? 'Age' : 'อายุ'}
+                        </label>
+                        <input
+                            id="profile-age"
                             type="text"
-                            name="full_name"
-                            value={formData.full_name}
+                            name="age"
+                            value={formData.age}
                             onChange={handleChange}
                             className="admin-input"
-                            placeholder="สมชาย ใจดี"
+                            placeholder="28"
                         />
                     </div>
-                </div>
-                <div className="space-y-4">
-                    <h3 className="admin-section-header text-violet-300">{t('admin.content.english')}</h3>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-full-name-en" className="admin-label">
-                            Full Name (EN)
-                        </label>
-                        <input
-                            id="profile-full-name-en"
-                            type="text"
-                            name="full_name_en"
-                            value={formData.full_name_en}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="Somchai Jaidee"
-                        />
-                    </div>
-                </div>
-            </div>
-
-            {/* Contact & Personal Details */}
-            <div className="grid md:grid-cols-3 gap-5 p-6 bg-white/[0.03] border border-white/10 rounded-2xl">
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-email" className="admin-label">
-                        Email Address
-                    </label>
-                    <input
-                        id="profile-email"
-                        type="email"
-                        name="email"
-                        value={formData.email}
-                        onChange={handleChange}
-                        className="admin-input"
-                        placeholder="your.email@example.com"
-                    />
-                </div>
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-phone" className="admin-label">
-                        {locale === 'en' ? 'Phone Number' : 'เบอร์ติดต่อ'}
-                    </label>
-                    <input
-                        id="profile-phone"
-                        type="tel"
-                        name="phone"
-                        value={formData.phone}
-                        onChange={handleChange}
-                        className="admin-input"
-                        placeholder="+66 99-123-4567"
-                    />
-                </div>
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-age" className="admin-label">
-                        {locale === 'en' ? 'Age' : 'อายุ'}
-                    </label>
-                    <input
-                        id="profile-age"
-                        type="text"
-                        name="age"
-                        value={formData.age}
-                        onChange={handleChange}
-                        className="admin-input"
-                        placeholder="28"
-                    />
-                </div>
-            </div>
-
-            {/* Headline & Tagline */}
-            <div className="grid md:grid-cols-2 gap-6 p-6 bg-white/[0.03] border border-white/10 rounded-2xl">
-                <div className="space-y-5">
-                    <h3 className="admin-section-header text-indigo-300">{t('admin.lang.thai')}</h3>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-headline" className="admin-label">
-                            Headline (TH)
-                        </label>
-                        <input
-                            id="profile-headline"
-                            type="text"
-                            name="headline"
-                            value={formData.headline}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="พัฒนา Web App, Dashboard และ AI Automation"
-                        />
-                    </div>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-tagline" className="admin-label">
-                            Tagline (TH)
-                        </label>
-                        <input
-                            id="profile-tagline"
-                            type="text"
-                            name="tagline"
-                            value={formData.tagline}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="เปลี่ยน workflow ที่ซับซ้อนให้เป็นระบบที่ขยายต่อได้..."
-                        />
-                    </div>
-                </div>
-                <div className="space-y-5">
-                    <h3 className="admin-section-header text-violet-300">{t('admin.lang.english')}</h3>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-headline-en" className="admin-label">
-                            Headline (EN)
-                        </label>
-                        <input
-                            id="profile-headline-en"
-                            type="text"
-                            name="headline_en"
-                            value={formData.headline_en}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="Building Web Apps, Dashboards, and AI Automation"
-                        />
-                    </div>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-tagline-en" className="admin-label">
-                            Tagline (EN)
-                        </label>
-                        <input
-                            id="profile-tagline-en"
-                            type="text"
-                            name="tagline_en"
-                            value={formData.tagline_en}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="Turning complex workflows into scalable systems..."
-                        />
-                    </div>
-                </div>
-            </div>
-
-            {/* Introduction */}
-            <div className="grid md:grid-cols-2 gap-6 p-6 bg-white/[0.03] border border-white/10 rounded-2xl">
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-intro" className="admin-label">
-                        {t('nav.about')} (TH)
-                    </label>
-                    <textarea
-                        id="profile-intro"
-                        name="introduction"
-                        value={formData.introduction}
-                        onChange={handleChange}
-                        rows={7}
-                        className="admin-input resize-y"
-                        placeholder="แนะนำตัวและประสบการณ์..."
-                    />
-                </div>
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-intro-en" className="admin-label">
-                        Introduction (EN)
-                    </label>
-                    <textarea
-                        id="profile-intro-en"
-                        name="introduction_en"
-                        value={formData.introduction_en}
-                        onChange={handleChange}
-                        rows={7}
-                        className="admin-input resize-y"
-                        placeholder="Short bio and experience..."
-                    />
-                </div>
-            </div>
-
-            {/* Philosophy */}
-            <div className="grid md:grid-cols-2 gap-6 p-6 bg-white/[0.03] border border-white/10 rounded-2xl">
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-philosophy" className="admin-label">
-                        Philosophy (TH)
-                    </label>
-                    <textarea
-                        id="profile-philosophy"
-                        name="philosophy"
-                        value={formData.philosophy}
-                        onChange={handleChange}
-                        rows={5}
-                        className="admin-input resize-y"
-                        placeholder="แนวคิดในการพัฒนาระบบ..."
-                    />
-                </div>
-                <div className="admin-grid-item">
-                    <label htmlFor="profile-philosophy-en" className="admin-label">
-                        Philosophy (EN)
-                    </label>
-                    <textarea
-                        id="profile-philosophy-en"
-                        name="philosophy_en"
-                        value={formData.philosophy_en}
-                        onChange={handleChange}
-                        rows={5}
-                        className="admin-input resize-y"
-                        placeholder="Engineering philosophy..."
-                    />
-                </div>
-            </div>
-
-            {/* Social Links */}
-            <div className="p-6 bg-white/[0.03] border border-white/10 rounded-2xl space-y-4">
-                <h3 className="admin-section-header text-cyan-300">
-                    {locale === 'en' ? 'Social Connections' : 'ลิงก์ช่องทางติดต่อ'}
-                </h3>
-                <div className="grid md:grid-cols-3 gap-5">
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-github" className="admin-label">
-                            GitHub URL
-                        </label>
-                        <input
-                            id="profile-github"
-                            type="url"
-                            name="github"
-                            value={formData.github}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="https://github.com/..."
-                        />
-                    </div>
-                    <div className="admin-grid-item">
-                        <label htmlFor="profile-linkedin" className="admin-label">
-                            LinkedIn URL
-                        </label>
-                        <input
-                            id="profile-linkedin"
-                            type="url"
-                            name="linkedin"
-                            value={formData.linkedin}
-                            onChange={handleChange}
-                            className="admin-input"
-                            placeholder="https://linkedin.com/in/..."
-                        />
-                    </div>
-                    <div className="admin-grid-item">
+                    <div>
                         <label htmlFor="profile-line" className="admin-label">
                             LINE ID / URL
                         </label>
@@ -839,15 +620,214 @@ export default function ProfileForm({ profile, userEmail }: ProfileFormProps) {
                             placeholder="@yourlineid"
                         />
                     </div>
+                    <div>
+                        <label htmlFor="profile-github" className="admin-label">
+                            GitHub URL
+                        </label>
+                        <input
+                            id="profile-github"
+                            type="url"
+                            name="github"
+                            value={formData.github}
+                            onChange={handleChange}
+                            className="admin-input"
+                            placeholder="https://github.com/..."
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="profile-linkedin" className="admin-label">
+                            LinkedIn URL
+                        </label>
+                        <input
+                            id="profile-linkedin"
+                            type="url"
+                            name="linkedin"
+                            value={formData.linkedin}
+                            onChange={handleChange}
+                            className="admin-input"
+                            placeholder="https://linkedin.com/in/..."
+                        />
+                    </div>
                 </div>
-            </div>
+            )}
 
-            {/* Bottom Submit */}
-            <div className="flex justify-end pt-2">
+            {/* Tab 3: Resume PDF & Downloadable Documents */}
+            {activeSection === 'files' && (
+                <div className="space-y-5">
+                    {/* Resume PDF */}
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/10 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 flex items-center justify-center shrink-0">
+                                <FileTextIcon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold text-white">Resume / CV (PDF)</p>
+                                <p className="text-xs text-[var(--text-muted)] truncate">
+                                    {resumeUrl
+                                        ? resumeFilename || 'Resume.pdf'
+                                        : locale === 'en' ? 'No PDF uploaded' : 'ยังไม่มีไฟล์ PDF'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input
+                                id="resume-file-upload"
+                                type="file"
+                                accept=".pdf,.doc,.docx"
+                                className="hidden"
+                                disabled={uploadingResume}
+                                onChange={handleResumeUpload}
+                            />
+                            <label
+                                htmlFor="resume-file-upload"
+                                className="admin-button admin-button-secondary cursor-pointer text-xs"
+                            >
+                                <UploadIcon className="w-3.5 h-3.5" />
+                                <span>
+                                    {uploadingResume
+                                        ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
+                                        : locale === 'en' ? 'Upload' : 'อัปโหลด'}
+                                </span>
+                            </label>
+                            {resumeUrl && (
+                                <>
+                                    <a
+                                        href={buildDownloadHref(resumeUrl, resumeFilename || 'Resume.pdf')}
+                                        className="min-h-[40px] px-3 rounded-xl bg-indigo-500/20 border border-indigo-400/35 text-indigo-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                                    >
+                                        <DownloadIcon className="w-3.5 h-3.5" />
+                                        <span>{locale === 'en' ? 'Download' : 'โหลด'}</span>
+                                    </a>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setResumeUrl('')
+                                            setResumeFilename('')
+                                        }}
+                                        className="min-h-[40px] px-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 hover:bg-red-500/20 text-xs font-semibold cursor-pointer"
+                                    >
+                                        {locale === 'en' ? 'Delete' : 'ลบ'}
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Extra Documents */}
+                    <div className="p-4 rounded-xl bg-white/[0.025] border border-white/10 space-y-4">
+                        <p className="text-xs font-bold text-slate-300">
+                            {locale === 'en' ? 'Additional Files' : 'เอกสารเพิ่มเติม'}
+                        </p>
+
+                        <div className="grid sm:grid-cols-3 gap-3 items-end">
+                            <div>
+                                <label htmlFor="new-doc-title-th" className="admin-label">
+                                    {locale === 'en' ? 'Title (TH)' : 'ชื่อไฟล์ (TH)'}
+                                </label>
+                                <input
+                                    id="new-doc-title-th"
+                                    type="text"
+                                    value={newDocTitle}
+                                    onChange={(e) => setNewDocTitle(e.target.value)}
+                                    className="admin-input"
+                                    placeholder="Portfolio Deck"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="new-doc-title-en" className="admin-label">
+                                    {locale === 'en' ? 'Title (EN)' : 'ชื่อไฟล์ (EN)'}
+                                </label>
+                                <input
+                                    id="new-doc-title-en"
+                                    type="text"
+                                    value={newDocTitleEn}
+                                    onChange={(e) => setNewDocTitleEn(e.target.value)}
+                                    className="admin-input"
+                                    placeholder="Portfolio Deck 2026"
+                                />
+                            </div>
+                            <div>
+                                <input
+                                    id="extra-doc-upload"
+                                    type="file"
+                                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xlsx,.zip,.png,.jpg,.jpeg"
+                                    className="hidden"
+                                    disabled={uploadingDoc}
+                                    onChange={handleExtraDocumentUpload}
+                                />
+                                <label
+                                    htmlFor="extra-doc-upload"
+                                    className="admin-button admin-button-secondary w-full cursor-pointer text-xs"
+                                >
+                                    <UploadIcon className="w-3.5 h-3.5" />
+                                    <span>
+                                        {uploadingDoc
+                                            ? locale === 'en' ? 'Uploading...' : 'กำลังอัปโหลด...'
+                                            : locale === 'en' ? 'Add File' : 'เพิ่มไฟล์'}
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        {documents.length > 0 && (
+                            <div className="space-y-2 pt-1">
+                                {documents.map((doc) => (
+                                    <div
+                                        key={doc.id}
+                                        className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 flex flex-wrap items-center justify-between gap-3"
+                                    >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <FileTextIcon className="w-4 h-4 text-violet-300 shrink-0" />
+                                            <div className="min-w-0">
+                                                <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                                                    {doc.title}
+                                                    {doc.title_en && doc.title_en !== doc.title
+                                                        ? ` / ${doc.title_en}`
+                                                        : ''}
+                                                </p>
+                                                <p className="text-[11px] text-[var(--text-muted)] truncate">
+                                                    {doc.file_name}
+                                                    {doc.file_size ? ` · ${formatFileSize(doc.file_size)}` : ''}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <a
+                                                href={buildDownloadHref(doc.file_url, doc.file_name)}
+                                                className="min-h-[34px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/12 text-xs font-semibold text-slate-200 inline-flex items-center gap-1"
+                                            >
+                                                <DownloadIcon className="w-3.5 h-3.5" />
+                                                <span>{locale === 'en' ? 'Download' : 'โหลด'}</span>
+                                            </a>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeDocument(doc.id)}
+                                                aria-label={locale === 'en' ? 'Remove document' : 'ลบเอกสาร'}
+                                                className="min-h-[34px] min-w-[34px] rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-300 flex items-center justify-center cursor-pointer"
+                                            >
+                                                <TrashIcon className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Sticky Action Bar */}
+            <div className="admin-sticky-bar">
+                <span className="text-xs text-[var(--text-muted)] truncate">
+                    {status
+                        ? status.text
+                        : locale === 'en' ? 'Click Save to publish changes' : 'กดบันทึกเพื่ออัปเดตข้อมูลบนเว็บ'}
+                </span>
                 <button
                     type="submit"
                     disabled={saving || isUploading}
-                    className="admin-button min-w-[200px]"
+                    className="admin-button shrink-0 min-w-[120px]"
                 >
                     {saving ? t('admin.loading') : t('admin.save')}
                 </button>
