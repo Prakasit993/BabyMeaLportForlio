@@ -1,97 +1,78 @@
 -- =========================================================================
--- Portfolio Security Lockdown Migration (Owner-Only Server Writes)
+-- Portfolio Security Lockdown Migration (Owner-Only Server Writes, Idempotent)
 --
 -- IMPORTANT SETUP ORDER:
 -- 1. First add SUPABASE_SERVICE_ROLE_KEY to BOTH `.env.local` and Vercel
 --    Environment Variables, then redeploy / restart Next.js.
--- 2. After confirming SUPABASE_SERVICE_ROLE_KEY is active in your server env,
---    run this SQL file once in Supabase SQL Editor.
---
--- Effect:
--- - All Admin writes, uploads, audit logs, passkeys, and inbox reads/updates
---   run exclusively through Next.js Server Actions / API Routes authenticated
---   by your owner JWT session (`getAdminSession()`) + `service_role`.
--- - Direct public `anon` / client-key requests to Supabase can NO LONGER
---   modify portfolio content, upload files, or read private audit/inbox rows.
+-- 2. Run this entire SQL file once in Supabase SQL Editor.
+--    (Safe to re-run multiple times.)
 -- =========================================================================
 
--- 1. Core Portfolio Content: Public READ only, NO anon/client WRITE
-alter table if exists public.portfolio_profile enable row level security;
-drop policy if exists "Allow write profile" on public.portfolio_profile;
-drop policy if exists "Allow anon write profile" on public.portfolio_profile;
-drop policy if exists "Allow public write profile" on public.portfolio_profile;
-drop policy if exists "Enable insert for anon" on public.portfolio_profile;
-drop policy if exists "Enable update for anon" on public.portfolio_profile;
-drop policy if exists "Enable delete for anon" on public.portfolio_profile;
-drop policy if exists "Allow public read profile" on public.portfolio_profile;
+-- 1. Enable RLS & clear ALL existing policies on portfolio_* tables
+do $$
+declare
+    t text;
+    p record;
+begin
+    foreach t in array array[
+        'portfolio_profile',
+        'portfolio_projects',
+        'portfolio_tech_stack',
+        'portfolio_experiences',
+        'portfolio_inquiries',
+        'portfolio_audit_logs',
+        'portfolio_passkeys'
+    ]
+    loop
+        if exists (
+            select 1 from information_schema.tables
+            where table_schema = 'public' and table_name = t
+        ) then
+            execute format('alter table public.%I enable row level security', t);
+            for p in
+                select policyname
+                from pg_policies
+                where schemaname = 'public' and tablename = t
+            loop
+                execute format('drop policy if exists %I on public.%I', p.policyname, t);
+            end loop;
+        end if;
+    end loop;
+end $$;
+
+-- 2. Public READ-only policies for portfolio showcase tables (NO anon/client write)
 create policy "Allow public read profile"
     on public.portfolio_profile
     for select
     to anon, authenticated
     using (true);
 
-alter table if exists public.portfolio_projects enable row level security;
-drop policy if exists "Allow write projects" on public.portfolio_projects;
-drop policy if exists "Allow anon write projects" on public.portfolio_projects;
-drop policy if exists "Allow public write projects" on public.portfolio_projects;
-drop policy if exists "Enable insert for anon" on public.portfolio_projects;
-drop policy if exists "Enable update for anon" on public.portfolio_projects;
-drop policy if exists "Enable delete for anon" on public.portfolio_projects;
-drop policy if exists "Allow public read projects" on public.portfolio_projects;
 create policy "Allow public read projects"
     on public.portfolio_projects
     for select
     to anon, authenticated
     using (true);
 
-alter table if exists public.portfolio_tech_stack enable row level security;
-drop policy if exists "Allow write tech stack" on public.portfolio_tech_stack;
-drop policy if exists "Allow anon write tech stack" on public.portfolio_tech_stack;
-drop policy if exists "Allow public write tech stack" on public.portfolio_tech_stack;
-drop policy if exists "Enable insert for anon" on public.portfolio_tech_stack;
-drop policy if exists "Enable update for anon" on public.portfolio_tech_stack;
-drop policy if exists "Enable delete for anon" on public.portfolio_tech_stack;
-drop policy if exists "Allow public read tech stack" on public.portfolio_tech_stack;
 create policy "Allow public read tech stack"
     on public.portfolio_tech_stack
     for select
     to anon, authenticated
     using (true);
 
-alter table if exists public.portfolio_experiences enable row level security;
-drop policy if exists "Allow write experiences" on public.portfolio_experiences;
-drop policy if exists "Allow public read experiences" on public.portfolio_experiences;
 create policy "Allow public read experiences"
     on public.portfolio_experiences
     for select
     to anon, authenticated
     using (true);
 
--- 2. Inquiries Inbox: Public can ONLY INSERT (contact form). Admin server reads/updates/deletes.
-alter table if exists public.portfolio_inquiries enable row level security;
-drop policy if exists "Allow select inquiries" on public.portfolio_inquiries;
-drop policy if exists "Allow update inquiries" on public.portfolio_inquiries;
-drop policy if exists "Allow delete inquiries" on public.portfolio_inquiries;
-drop policy if exists "Allow public insert inquiries" on public.portfolio_inquiries;
+-- 3. Inquiries Inbox: Public can ONLY INSERT via contact form (server reads/updates/deletes)
 create policy "Allow public insert inquiries"
     on public.portfolio_inquiries
     for insert
     to anon, authenticated
     with check (true);
 
--- 3. Audit Logs & Passkeys: 100% private to service_role (zero anon access)
-alter table if exists public.portfolio_audit_logs enable row level security;
-drop policy if exists "Allow public read audit logs" on public.portfolio_audit_logs;
-drop policy if exists "Allow public insert audit logs" on public.portfolio_audit_logs;
-drop policy if exists "Allow write audit logs" on public.portfolio_audit_logs;
-
-alter table if exists public.portfolio_passkeys enable row level security;
-drop policy if exists "Allow public read passkeys" on public.portfolio_passkeys;
-drop policy if exists "Allow public write passkeys" on public.portfolio_passkeys;
-drop policy if exists "Users can view own passkeys" on public.portfolio_passkeys;
-drop policy if exists "Users can manage own passkeys" on public.portfolio_passkeys;
-
--- Allow JWT owner email passkeys without requiring a Supabase Auth user_id
+-- 4. Allow JWT owner-email passkeys without requiring a Supabase Auth user_id
 do $$
 begin
     if exists (
@@ -110,12 +91,27 @@ begin
     end if;
 end $$;
 
--- 4. Storage bucket `portfolio`: Public READ only, server-only upload/modify
-drop policy if exists "Allow public upload" on storage.objects;
-drop policy if exists "Allow anon upload portfolio" on storage.objects;
-drop policy if exists "Allow public update portfolio" on storage.objects;
-drop policy if exists "Allow public delete portfolio" on storage.objects;
-drop policy if exists "Public Access" on storage.objects;
+-- 5. Storage bucket `portfolio`: Drop old/existing portfolio storage policies, allow public READ only
+do $$
+declare
+    p record;
+begin
+    for p in
+        select policyname
+        from pg_policies
+        where schemaname = 'storage'
+          and tablename = 'objects'
+          and (
+              coalesce(qual, '') ilike '%portfolio%'
+              or coalesce(with_check, '') ilike '%portfolio%'
+              or policyname in ('Public read portfolio bucket', 'Public Access', 'Allow public upload')
+          )
+    loop
+        execute format('drop policy if exists %I on storage.objects', p.policyname);
+    end loop;
+end $$;
+
+drop policy if exists "Public read portfolio bucket" on storage.objects;
 create policy "Public read portfolio bucket"
     on storage.objects
     for select

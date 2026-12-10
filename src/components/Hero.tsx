@@ -215,7 +215,7 @@ export default function Hero({ profile }: HeroProps) {
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.4 }}
-                    className="relative overflow-hidden inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-xs font-semibold tracking-wide mb-7 shadow-[0_0_24px_rgba(16,185,129,0.14)]"
+                    className="relative overflow-hidden inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-xs font-semibold tracking-wide mb-11 sm:mb-12 shadow-[0_0_24px_rgba(16,185,129,0.14)]"
                 >
                     <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
                         {!prefersReducedMotion && (
@@ -241,7 +241,7 @@ export default function Hero({ profile }: HeroProps) {
                         onMouseMove={handleMouseMoveAvatar}
                         onMouseEnter={handleMouseEnterAvatar}
                         onMouseLeave={handleMouseLeaveAvatar}
-                        className="mb-7 sm:mb-8 relative select-none avatar-float"
+                        className="mb-9 sm:mb-10 relative select-none avatar-float"
                     >
                         {/* Outer Orbital Ring 1 (Clockwise + Cyan Satellite Node) */}
                         <div
@@ -254,10 +254,10 @@ export default function Hero({ profile }: HeroProps) {
                         {/* Outer Orbital Ring 2 (Counter-clockwise + Violet Satellite Node) */}
                         <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute -inset-9 sm:-inset-10 rounded-full border border-white/[0.07] fx-orbit-ccw"
+                            className="pointer-events-none absolute -inset-7 sm:-inset-8 rounded-full border border-white/[0.07] fx-orbit-ccw"
                         >
-                            <span className="absolute bottom-2 left-3 w-2 h-2 rounded-full bg-violet-400 shadow-[0_0_10px_#a78bfa]" />
-                            <span className="absolute top-3 right-3 w-1.5 h-1.5 rounded-full bg-indigo-300/80 shadow-[0_0_8px_#818cf8]" />
+                            <span className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 rounded-full bg-violet-400 shadow-[0_0_10px_#a78bfa]" />
+                            <span className="absolute top-1/2 -right-[3px] -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-indigo-300/80 shadow-[0_0_8px_#818cf8]" />
                         </div>
 
                         {/* Rotating luminous aura border */}
@@ -302,7 +302,7 @@ export default function Hero({ profile }: HeroProps) {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, delay: 0.12 }}
-                    className="text-sm sm:text-base md:text-lg font-bold tracking-wide text-indigo-300 mb-3"
+                    className="text-lg sm:text-xl md:text-2xl font-bold tracking-wide text-white mb-3"
                 >
                     {fullName}
                 </motion.p>

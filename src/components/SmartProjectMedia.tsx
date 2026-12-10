@@ -71,6 +71,18 @@ export default function SmartProjectMedia({
         }
     }, [project.video_url])
 
+    // The cover image is tiny compared with the video, so use it to pick the
+    // phone / browser frame early; the video's own metadata still has the last word.
+    useEffect(() => {
+        if (!project.video_url || !project.image_url) return
+        const probe = new window.Image()
+        probe.onload = () => detectDimensions(probe.naturalWidth, probe.naturalHeight)
+        probe.src = project.image_url
+        return () => {
+            probe.onload = null
+        }
+    }, [project.video_url, project.image_url])
+
     // Sync playback rate
     useEffect(() => {
         if (videoRef.current) {
@@ -141,7 +153,7 @@ export default function SmartProjectMedia({
             <div
                 ref={stageRef}
                 className={`relative w-full h-full min-h-[210px] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-950/75 via-[#0c1026] to-violet-950/75 flex flex-col items-center justify-center gap-3 p-6 ${
-                    variant === 'modal' ? 'aspect-[16/9] max-h-[300px]' : ''
+                    variant === 'modal' ? 'aspect-[16/9] max-h-[300px]' : 'lg:max-h-[260px] lg:my-auto'
                 }`}
             >
                 <div
@@ -324,8 +336,8 @@ export default function SmartProjectMedia({
     return (
         <div
             ref={stageRef}
-            className={`relative w-full h-full rounded-2xl overflow-hidden border border-white/12 bg-[#0b0f22] shadow-[0_16px_42px_rgba(0,0,0,0.48)] flex flex-col ${
-                variant === 'modal' ? 'aspect-[16/9] max-h-[460px]' : 'min-h-[280px] lg:min-h-[340px]'
+            className={`relative w-full rounded-2xl overflow-hidden border border-white/12 bg-[#0b0f22] shadow-[0_16px_42px_rgba(0,0,0,0.48)] flex flex-col ${
+                variant === 'modal' ? 'h-full aspect-[16/9] max-h-[460px]' : 'aspect-[16/10] my-auto'
             }`}
         >
             {/* macOS Minimalist Browser Chrome Bar */}

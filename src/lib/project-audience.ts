@@ -47,8 +47,14 @@ const TECH_TRANSLATIONS: TechTranslation[] = [
         layer: 'integration',
     },
     {
-        pattern: /line|lineapi|notify|notification|alert/i,
-        hrLabel: { th: 'แจ้งเตือน LINE ทันที', en: 'LINE Alerts' },
+        // "line" on its own or as a prefix (LINE, LineAPI, LINE OA), not "online" / "pipeline"
+        pattern: /(^|[^a-z])line/i,
+        hrLabel: { th: 'ใช้งานผ่าน LINE', en: 'Works in LINE' },
+        layer: 'integration',
+    },
+    {
+        pattern: /notify|notification|alert/i,
+        hrLabel: { th: 'แจ้งเตือนอัตโนมัติ', en: 'Auto Alerts' },
         layer: 'integration',
     },
     {

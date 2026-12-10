@@ -41,11 +41,14 @@ interface PortfolioHybridProps {
 
 type PortfolioFilter = 'all' | ProjectCategory
 
+const INITIAL_VISIBLE_PROJECTS = 6
+
 export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
     const { locale, t } = useLanguage()
     const [activeCategory, setActiveCategory] = useState<PortfolioFilter>('all')
     const [audienceMode, setAudienceMode] = useState<AudienceMode>('balanced')
     const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+    const [showAllProjects, setShowAllProjects] = useState(false)
 
     const displayProjects = useMemo(
         () =>
@@ -71,6 +74,19 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
         return counts
     }, [displayProjects])
 
+    // Only offer categories that actually have projects, so no card or pill reads "0 items".
+    const visibleCategories = useMemo(
+        () => PROJECT_CATEGORY_OPTIONS.filter((category) => categoryCounts[category] > 0),
+        [categoryCounts]
+    )
+    const showCategoryFilter = visibleCategories.length > 1
+    const categoryGridCols =
+        visibleCategories.length >= 4
+            ? 'sm:grid-cols-2 xl:grid-cols-4'
+            : visibleCategories.length === 3
+              ? 'sm:grid-cols-3'
+              : 'sm:grid-cols-2'
+
     const filteredProjects = useMemo(
         () =>
             activeCategory === 'all'
@@ -80,6 +96,12 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                   ),
         [activeCategory, displayProjects]
     )
+
+    // Keep the section scannable: show the first few cards, the rest on request.
+    const visibleProjects = showAllProjects
+        ? filteredProjects
+        : filteredProjects.slice(0, INITIAL_VISIBLE_PROJECTS)
+    const hiddenProjectCount = filteredProjects.length - visibleProjects.length
 
     // Case Study Modal: Escape key & body scroll lock
     useEffect(() => {
@@ -175,8 +197,12 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                 </motion.div>
 
                 {/* Interactive Category Overview Cards (Click to Filter) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-8">
-                    {PROJECT_CATEGORY_OPTIONS.map((category) => {
+                <div
+                    className={`grid grid-cols-1 ${categoryGridCols} gap-4 sm:gap-5 mb-8 ${
+                        showCategoryFilter ? '' : 'hidden'
+                    }`}
+                >
+                    {visibleCategories.map((category) => {
                         const meta = getProjectCategoryMeta(category, locale)
                         const count = categoryCounts[category]
                         const isSelected = activeCategory === category
@@ -281,7 +307,11 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                     </div>
 
                     {/* Synced Category Filter Pills */}
-                    <div className="flex flex-wrap items-center justify-center gap-2">
+                    <div
+                        className={`flex flex-wrap items-center justify-center gap-2 ${
+                            showCategoryFilter ? '' : 'hidden'
+                        }`}
+                    >
                         <button
                             type="button"
                             onClick={() => setActiveCategory('all')}
@@ -305,7 +335,7 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                             </span>
                         </button>
 
-                        {PROJECT_CATEGORY_OPTIONS.map((category) => {
+                        {visibleCategories.map((category) => {
                             const meta = getProjectCategoryMeta(category, locale)
                             const isSelected = activeCategory === category
                             return (
@@ -367,7 +397,7 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                         className="max-w-5xl mx-auto flex flex-col gap-6 lg:gap-7"
                     >
                         <AnimatePresence mode="popLayout">
-                            {filteredProjects.map((project, idx) => {
+                            {visibleProjects.map((project, idx) => {
                                 const projectCategory = resolveProjectCategory(project)
                                 const categoryMeta = getProjectCategoryMeta(projectCategory, locale)
                                 const title = getLocalizedText(locale, project.title, project.title_en, 'Project')
@@ -500,7 +530,7 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                                                                                 : 'ผลลัพธ์เชิงระบบ / SLA'
                                                                             : locale === 'en'
                                                                               ? 'Key Impact'
-                                                                              : 'ผลลัพธ์ที่วัดผลได้'}
+                                                                              : 'ผลลัพธ์'}
                                                                     </span>
                                                                 </div>
                                                                 <ul className="space-y-1.5">
@@ -667,6 +697,25 @@ export default function PortfolioHybrid({ projects }: PortfolioHybridProps) {
                                 )
                             })}
                         </AnimatePresence>
+
+                        {filteredProjects.length > INITIAL_VISIBLE_PROJECTS && (
+                            <div className="flex justify-center pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllProjects((prev) => !prev)}
+                                    aria-expanded={showAllProjects}
+                                    className="min-h-[44px] px-6 py-2.5 rounded-xl border bg-white/[0.06] hover:bg-white/12 border-white/12 text-sm font-semibold text-slate-100 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                >
+                                    {showAllProjects
+                                        ? locale === 'en'
+                                            ? 'Show fewer'
+                                            : 'ย่อรายการ'
+                                        : locale === 'en'
+                                          ? `Show ${hiddenProjectCount} more`
+                                          : `ดูผลงานอีก ${hiddenProjectCount} รายการ`}
+                                </button>
+                            </div>
+                        )}
                     </motion.div>
                 )}
             </div>

@@ -120,7 +120,11 @@ export function parseProjectDescription(
         while (index < parts.length) {
             const matchedIndex = defs.findIndex((section) => section.pattern.test(parts[index]))
             if (matchedIndex !== -1) {
-                const rawBody = (parts[index + 1] || '').trim()
+                // "1)item 2)item" typed without a space after the bracket would stay one
+                // long line and get clipped on the card, so give each marker its space.
+                const rawBody = (parts[index + 1] || '')
+                    .trim()
+                    .replace(/(^|\s)(\d{1,2}\))(?=\S)/g, '$1$2 ')
                 const cleanedBody = cleanLeadingBullet(rawBody)
 
                 const numberedItems = rawBody
