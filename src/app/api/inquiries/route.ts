@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminSession } from '@/lib/auth-actions'
 import { createServerSupabaseForApi } from '@/lib/supabase/api-server'
-import { getInquiryAttachmentPath } from '@/lib/retention'
+import {
+    buildPrivateAttachmentRef,
+    INQUIRY_PRIVATE_BUCKET,
+    parseInquiryAttachmentRef,
+} from '@/lib/retention'
 import type { InquiryStatus } from '@/lib/types'
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -78,6 +82,7 @@ export async function POST(request: NextRequest) {
         let attachmentUrl: string | null = null
         let attachmentName: string | null = null
         let attachmentSize: number | null = null
+        let uploadedPrivatePath: string | null = null
 
         const rawAttachment = formData.get('attachment')
         if (rawAttachment instanceof File && rawAttachment.size > 0) {
@@ -96,13 +101,13 @@ export async function POST(request: NextRequest) {
                 )
             }
 
-            const storagePath = `inquiries/inquiry-${Date.now()}-${Math.random()
+            const storagePath = `inquiry-${Date.now()}-${Math.random()
                 .toString(36)
                 .slice(2, 8)}.${ext}`
 
             const arrayBuffer = await rawAttachment.arrayBuffer()
             const { error: uploadError } = await supabase.storage
-                .from('portfolio')
+                .from(INQUIRY_PRIVATE_BUCKET)
                 .upload(storagePath, Buffer.from(arrayBuffer), {
                     contentType: rawAttachment.type || 'application/octet-stream',
                     upsert: false,
@@ -119,11 +124,8 @@ export async function POST(request: NextRequest) {
                 )
             }
 
-            const {
-                data: { publicUrl },
-            } = supabase.storage.from('portfolio').getPublicUrl(storagePath)
-
-            attachmentUrl = publicUrl
+            uploadedPrivatePath = storagePath
+            attachmentUrl = buildPrivateAttachmentRef(storagePath)
             attachmentName = rawAttachment.name
             attachmentSize = rawAttachment.size
         }
@@ -148,6 +150,12 @@ export async function POST(request: NextRequest) {
 
         if (insertError) {
             console.error('Inquiry insert error:', insertError)
+            if (uploadedPrivatePath) {
+                await supabase.storage
+                    .from(INQUIRY_PRIVATE_BUCKET)
+                    .remove([uploadedPrivatePath])
+                    .catch((err) => console.error('Failed to roll back inquiry upload:', err))
+            }
             if (isMissingTableError(insertError.message)) {
                 return NextResponse.json(
                     {
@@ -271,11 +279,11 @@ export async function DELETE(request: NextRequest) {
         }
 
         // Remove the attachment file too, so no personal files are left orphaned in Storage.
-        const attachmentPath = getInquiryAttachmentPath(deleted?.attachment_url)
-        if (attachmentPath) {
+        const attachmentRef = parseInquiryAttachmentRef(deleted?.attachment_url)
+        if (attachmentRef) {
             const { error: storageError } = await supabase.storage
-                .from('portfolio')
-                .remove([attachmentPath])
+                .from(attachmentRef.bucket)
+                .remove([attachmentRef.path])
             if (storageError) {
                 // Not fatal: the daily retention sweep will clean it up later.
                 console.error('Inquiry attachment removal failed:', storageError)

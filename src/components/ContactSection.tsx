@@ -19,6 +19,7 @@ import {
     MailIcon,
     PaperclipIcon,
     SendIcon,
+    ShieldCheckIcon,
     UploadIcon,
 } from '@/components/Icons'
 import type { DownloadableDocument, Profile } from '@/lib/types'
@@ -603,6 +604,15 @@ export default function ContactSection({ profile }: ContactSectionProps) {
                                             </>
                                         )}
                                     </button>
+
+                                    <p className="flex items-start gap-2 text-[11px] sm:text-xs text-[var(--text-muted)] leading-relaxed">
+                                        <ShieldCheckIcon className="w-4 h-4 text-emerald-300/80 shrink-0 mt-0.5" />
+                                        <span>
+                                            {locale === 'en'
+                                                ? 'Messages and attachments are stored privately for reply purposes only and automatically deleted after 12 months.'
+                                                : 'ข้อความและไฟล์แนบจะถูกเก็บไว้ในพื้นที่ส่วนตัวเพื่อใช้ตอบกลับเท่านั้น และลบอัตโนมัติเมื่อครบ 12 เดือน'}
+                                        </span>
+                                    </p>
                                 </form>
                             )}
                         </SpotlightCard>

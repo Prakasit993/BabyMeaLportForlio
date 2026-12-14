@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLanguage } from '@/lib/context/language-context'
-import { buildDownloadHref, formatFileSize } from '@/lib/format'
+import { formatFileSize } from '@/lib/format'
 import {
     ArrowUpRightIcon,
     CheckIcon,
@@ -290,17 +290,14 @@ export default function InquiriesInbox() {
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                             <a
-                                                href={buildDownloadHref(
-                                                    inquiry.attachment_url,
-                                                    inquiry.attachment_name || 'attachment'
-                                                )}
+                                                href={`/api/inquiries/attachment?id=${encodeURIComponent(inquiry.id)}&mode=download`}
                                                 className="min-h-[32px] px-2.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-xs font-semibold text-indigo-200 hover:text-white inline-flex items-center gap-1"
                                             >
                                                 <DownloadIcon className="w-3.5 h-3.5" />
                                                 <span>{locale === 'en' ? 'Download' : 'โหลด'}</span>
                                             </a>
                                             <a
-                                                href={inquiry.attachment_url}
+                                                href={`/api/inquiries/attachment?id=${encodeURIComponent(inquiry.id)}&mode=inline`}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="min-h-[32px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/12 text-xs font-semibold text-slate-200 inline-flex items-center gap-1"
