@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminSession } from '@/lib/auth-actions'
 import { createServerSupabaseForApi } from '@/lib/supabase/api-server'
+import { getInquiryAttachmentPath } from '@/lib/retention'
 import type { InquiryStatus } from '@/lib/types'
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -258,10 +259,27 @@ export async function DELETE(request: NextRequest) {
         }
 
         const supabase = await createServerSupabaseForApi()
-        const { error } = await supabase.from('portfolio_inquiries').delete().eq('id', id)
+        const { data: deleted, error } = await supabase
+            .from('portfolio_inquiries')
+            .delete()
+            .eq('id', id)
+            .select('attachment_url')
+            .maybeSingle()
 
         if (error) {
             return NextResponse.json({ error: error.message }, { status: 500 })
+        }
+
+        // Remove the attachment file too, so no personal files are left orphaned in Storage.
+        const attachmentPath = getInquiryAttachmentPath(deleted?.attachment_url)
+        if (attachmentPath) {
+            const { error: storageError } = await supabase.storage
+                .from('portfolio')
+                .remove([attachmentPath])
+            if (storageError) {
+                // Not fatal: the daily retention sweep will clean it up later.
+                console.error('Inquiry attachment removal failed:', storageError)
+            }
         }
 
         return NextResponse.json({ success: true })
