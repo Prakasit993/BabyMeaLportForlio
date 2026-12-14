@@ -1,23 +1,205 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { getAuditLogsAction, type AuditLogRow } from '@/lib/admin-actions'
-import { useLanguage } from '@/lib/context/language-context'
+import { useLanguage, type Locale } from '@/lib/context/language-context'
 import { ClockIcon, RefreshIcon, ShieldCheckIcon, TrashIcon } from '@/components/Icons'
+
+interface RetentionReportData {
+    dryRun: boolean
+    startedAt?: string
+    finishedAt: string
+    cutoffs: { inquiries: string; auditLogs: string }
+    inquiries: { deleted: number; attachmentsRemoved: number }
+    orphanAttachments: { removed: number }
+    auditLogs: { deleted: number }
+    hasMore: boolean
+    errors: string[]
+}
 
 interface RetentionApiResponse {
     policy?: { inquiryMonths: number; auditLogMonths: number }
-    report?: {
-        dryRun: boolean
-        finishedAt: string
-        cutoffs: { inquiries: string; auditLogs: string }
-        inquiries: { deleted: number; attachmentsRemoved: number }
-        orphanAttachments: { removed: number }
-        auditLogs: { deleted: number }
-        hasMore: boolean
-        errors: string[]
-    }
+    report?: RetentionReportData
     error?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseRetentionReport(data: unknown): RetentionReportData | null {
+    if (!isRecord(data)) return null
+    const cutoffs = data.cutoffs
+    const inquiries = data.inquiries
+    const orphanAttachments = data.orphanAttachments
+    const auditLogs = data.auditLogs
+    if (!isRecord(cutoffs) || !isRecord(inquiries) || !isRecord(orphanAttachments) || !isRecord(auditLogs)) {
+        return null
+    }
+    return {
+        dryRun: Boolean(data.dryRun),
+        startedAt: typeof data.startedAt === 'string' ? data.startedAt : undefined,
+        finishedAt: typeof data.finishedAt === 'string' ? data.finishedAt : '',
+        cutoffs: {
+            inquiries: String(cutoffs.inquiries || ''),
+            auditLogs: String(cutoffs.auditLogs || ''),
+        },
+        inquiries: {
+            deleted: Number(inquiries.deleted || 0),
+            attachmentsRemoved: Number(inquiries.attachmentsRemoved || 0),
+        },
+        orphanAttachments: {
+            removed: Number(orphanAttachments.removed || 0),
+        },
+        auditLogs: {
+            deleted: Number(auditLogs.deleted || 0),
+        },
+        hasMore: Boolean(data.hasMore),
+        errors: Array.isArray(data.errors) ? data.errors.map(String) : [],
+    }
+}
+
+function formatDateOnly(iso: string, locale: Locale): string {
+    if (!iso) return '—'
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return iso
+    return d.toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+    })
+}
+
+function formatDuration(startedAt?: string, finishedAt?: string, locale: Locale = 'th'): string | null {
+    if (!startedAt || !finishedAt) return null
+    const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime()
+    if (Number.isNaN(ms) || ms < 0) return null
+    if (ms < 1000) return locale === 'th' ? `${ms} มิลลิวินาที` : `${ms} ms`
+    return locale === 'th' ? `${(ms / 1000).toFixed(2)} วินาที` : `${(ms / 1000).toFixed(2)} s`
+}
+
+function formatTableLabel(name: string, locale: Locale): string {
+    const labels: Record<string, { th: string; en: string }> = {
+        retention_policy: { th: 'นโยบายลบข้อมูลอัตโนมัติ', en: 'Data Retention' },
+        portfolio_profile: { th: 'โปรไฟล์', en: 'Profile' },
+        portfolio_projects: { th: 'ผลงาน / โปรเจกต์', en: 'Projects' },
+        portfolio_experiences: { th: 'ประสบการณ์ทำงาน', en: 'Experience' },
+        portfolio_tech_stack: { th: 'Tech Stack', en: 'Tech Stack' },
+        portfolio_inquiries: { th: 'กล่องข้อความ', en: 'Inquiries' },
+        portfolio_passkeys: { th: 'Passkey', en: 'Passkeys' },
+    }
+    if (labels[name]) return labels[name][locale]
+    return name.replace('portfolio_', '').replace(/_/g, ' ').toUpperCase()
+}
+
+function formatActionLabel(action: string, locale: Locale): string {
+    if (locale === 'en') return action
+    switch (action) {
+        case 'INSERT':
+            return 'เพิ่มข้อมูล'
+        case 'UPDATE':
+            return 'แก้ไข'
+        case 'DELETE':
+            return 'ลบข้อมูล'
+        default:
+            return action
+    }
+}
+
+function formatActorLabel(email: string, locale: Locale): string {
+    if (email === 'system@retention') {
+        return locale === 'th' ? 'ระบบอัตโนมัติ (Retention)' : 'System (Retention)'
+    }
+    return email
+}
+
+function formatFieldValue(value: unknown, locale: Locale): string {
+    if (value === null || value === undefined || value === '') {
+        return locale === 'th' ? '(ว่าง)' : '(empty)'
+    }
+    if (typeof value === 'boolean') {
+        return value ? (locale === 'th' ? 'ใช่' : 'Yes') : locale === 'th' ? 'ไม่ใช่' : 'No'
+    }
+    if (typeof value === 'string') {
+        return value.length > 140 ? `${value.slice(0, 140)}…` : value
+    }
+    if (Array.isArray(value)) {
+        const preview = value.slice(0, 4).map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join(', ')
+        return value.length > 4 ? `${preview} (+${value.length - 4})` : preview || '[]'
+    }
+    const serialized = JSON.stringify(value)
+    return serialized.length > 140 ? `${serialized.slice(0, 140)}…` : serialized
+}
+
+interface FieldDiff {
+    key: string
+    before: unknown
+    after: unknown
+}
+
+function computeChangedFields(oldData: unknown, newData: unknown): FieldDiff[] {
+    if (!isRecord(oldData) || !isRecord(newData)) return []
+    const keys = new Set([...Object.keys(oldData), ...Object.keys(newData)])
+    const diffs: FieldDiff[] = []
+    for (const key of keys) {
+        if (key === 'updated_at' || key === 'created_at') continue
+        const before = oldData[key]
+        const after = newData[key]
+        if (JSON.stringify(before) !== JSON.stringify(after)) {
+            diffs.push({ key, before, after })
+        }
+    }
+    return diffs
+}
+
+function pickRecordTitle(data: unknown): string | null {
+    if (!isRecord(data)) return null
+    for (const key of ['title', 'full_name', 'company', 'category', 'device_name', 'sender_name']) {
+        const val = data[key]
+        if (typeof val === 'string' && val.trim()) return val.trim()
+    }
+    return null
+}
+
+function buildRowSummary(log: AuditLogRow, locale: Locale): string {
+    if (log.table_name === 'retention_policy') {
+        const report = parseRetentionReport(log.new_data)
+        if (report) {
+            const totalFiles = report.inquiries.attachmentsRemoved + report.orphanAttachments.removed
+            if (locale === 'th') {
+                return `ลบ Audit Log ${report.auditLogs.deleted} · ข้อความ ${report.inquiries.deleted} · ไฟล์แนบ ${totalFiles}`
+            }
+            return `Purged ${report.auditLogs.deleted} audit logs · ${report.inquiries.deleted} inquiries · ${totalFiles} files`
+        }
+    }
+
+    if (log.action === 'UPDATE') {
+        const diffs = computeChangedFields(log.old_data, log.new_data)
+        if (diffs.length > 0) {
+            const preview = diffs
+                .slice(0, 3)
+                .map((d) => d.key)
+                .join(', ')
+            const more = diffs.length > 3 ? ` +${diffs.length - 3}` : ''
+            return locale === 'th'
+                ? `แก้ไข ${diffs.length} ฟิลด์ (${preview}${more})`
+                : `Updated ${diffs.length} fields (${preview}${more})`
+        }
+        return locale === 'th' ? 'อัปเดตข้อมูล' : 'Record updated'
+    }
+
+    const title = pickRecordTitle(log.new_data) || pickRecordTitle(log.old_data)
+    if (title) {
+        return log.action === 'INSERT'
+            ? locale === 'th'
+                ? `เพิ่ม "${title}"`
+                : `Added "${title}"`
+            : locale === 'th'
+              ? `ลบ "${title}"`
+              : `Deleted "${title}"`
+    }
+
+    return locale === 'th' ? 'ดูรายละเอียดรายการ' : 'View event details'
 }
 
 export default function AuditLog() {
@@ -26,10 +208,11 @@ export default function AuditLog() {
     const [loading, setLoading] = useState(true)
     const [refreshing, setRefreshing] = useState(false)
     const [errorMessage, setErrorMessage] = useState('')
+    const [expandedId, setExpandedId] = useState<string | null>(null)
 
     const [retentionBusy, setRetentionBusy] = useState<'preview' | 'run' | null>(null)
     const [confirmRun, setConfirmRun] = useState(false)
-    const [retentionResult, setRetentionResult] = useState<RetentionApiResponse['report'] | null>(null)
+    const [retentionResult, setRetentionResult] = useState<RetentionReportData | null>(null)
     const [retentionError, setRetentionError] = useState('')
 
     const fetchLogs = useCallback(async (isRefresh = false) => {
@@ -107,8 +290,209 @@ export default function AuditLog() {
         }
     }
 
-    const formatTableName = (name: string) =>
-        name.replace('portfolio_', '').replace(/_/g, ' ').toUpperCase()
+    function renderDetailPanel(log: AuditLogRow) {
+        const retentionReport =
+            log.table_name === 'retention_policy' ? parseRetentionReport(log.new_data) : null
+
+        if (retentionReport) {
+            const totalFiles =
+                retentionReport.inquiries.attachmentsRemoved +
+                retentionReport.orphanAttachments.removed
+            const duration = formatDuration(
+                retentionReport.startedAt,
+                retentionReport.finishedAt,
+                locale
+            )
+            const hasErrors = retentionReport.errors.length > 0
+
+            return (
+                <div className="space-y-3">
+                    {/* Status & Run Meta */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span
+                                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
+                                    hasErrors
+                                        ? 'bg-red-500/15 border-red-400/35 text-red-200'
+                                        : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                                }`}
+                            >
+                                {hasErrors
+                                    ? locale === 'th'
+                                        ? `พบข้อผิดพลาด ${retentionReport.errors.length} รายการ`
+                                        : `${retentionReport.errors.length} error(s)`
+                                    : locale === 'th'
+                                      ? 'ดำเนินการสำเร็จ · ไม่มีข้อผิดพลาด'
+                                      : 'Completed · No errors'}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] text-slate-300">
+                                {retentionReport.dryRun
+                                    ? locale === 'th'
+                                        ? 'โหมดดูตัวอย่าง (ยังไม่ลบจริง)'
+                                        : 'Dry-run preview'
+                                    : locale === 'th'
+                                      ? 'โหมดลบข้อมูลจริง'
+                                      : 'Live purge'}
+                            </span>
+                        </div>
+                        {duration && (
+                            <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                                {locale === 'th' ? `ใช้เวลา ${duration}` : `Duration: ${duration}`}
+                            </span>
+                        )}
+                    </div>
+
+                    {/* 3 Readable Stat Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="p-3 rounded-xl bg-white/[0.035] border border-white/10 space-y-1">
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                                {locale === 'th'
+                                    ? 'ข้อความติดต่อที่ลบ (เกิน 12 เดือน)'
+                                    : 'Inquiries Purged (> 12 mo)'}
+                            </p>
+                            <p className="text-lg font-bold text-white tabular-nums">
+                                {retentionReport.inquiries.deleted}{' '}
+                                <span className="text-xs font-normal text-[var(--text-muted)]">
+                                    {locale === 'th' ? 'รายการ' : 'items'}
+                                </span>
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                                {locale === 'th' ? 'ตัดรอบก่อน ' : 'Cutoff: '}
+                                {formatDateOnly(retentionReport.cutoffs.inquiries, locale)}
+                            </p>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-white/[0.035] border border-white/10 space-y-1">
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                                {locale === 'th' ? 'ไฟล์แนบที่ลบ' : 'Attachments Removed'}
+                            </p>
+                            <p className="text-lg font-bold text-white tabular-nums">
+                                {totalFiles}{' '}
+                                <span className="text-xs font-normal text-[var(--text-muted)]">
+                                    {locale === 'th' ? 'ไฟล์' : 'files'}
+                                </span>
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                                {locale === 'th'
+                                    ? `ผูกข้อความ ${retentionReport.inquiries.attachmentsRemoved} · ไฟล์ตกค้าง ${retentionReport.orphanAttachments.removed}`
+                                    : `Linked ${retentionReport.inquiries.attachmentsRemoved} · Orphan ${retentionReport.orphanAttachments.removed}`}
+                            </p>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-white/[0.035] border border-white/10 space-y-1">
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                                {locale === 'th'
+                                    ? 'ประวัติกิจกรรมที่ลบ (เกิน 6 เดือน)'
+                                    : 'Audit Logs Purged (> 6 mo)'}
+                            </p>
+                            <p className="text-lg font-bold text-white tabular-nums">
+                                {retentionReport.auditLogs.deleted}{' '}
+                                <span className="text-xs font-normal text-[var(--text-muted)]">
+                                    {locale === 'th' ? 'รายการ' : 'rows'}
+                                </span>
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                                {locale === 'th' ? 'ตัดรอบก่อน ' : 'Cutoff: '}
+                                {formatDateOnly(retentionReport.cutoffs.auditLogs, locale)}
+                            </p>
+                        </div>
+                    </div>
+
+                    {hasErrors && (
+                        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-xs text-red-200 space-y-1">
+                            <p className="font-semibold">
+                                {locale === 'th' ? 'รายการข้อผิดพลาด:' : 'Errors:'}
+                            </p>
+                            <ul className="list-disc list-inside space-y-0.5">
+                                {retentionReport.errors.map((err, i) => (
+                                    <li key={i}>{err}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
+                    {/* Collapsible Raw JSON for Technical Inspection */}
+                    <details className="text-[11px]">
+                        <summary className="cursor-pointer text-[var(--text-muted)] hover:text-slate-200 transition-colors select-none">
+                            {locale === 'th' ? 'ดูข้อมูลดิบ (JSON)' : 'View raw JSON'}
+                        </summary>
+                        <pre className="mt-2 p-3 rounded-xl bg-black/50 border border-white/10 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-300">
+                            {JSON.stringify(retentionReport, null, 2)}
+                        </pre>
+                    </details>
+                </div>
+            )
+        }
+
+        const diffs = log.action === 'UPDATE' ? computeChangedFields(log.old_data, log.new_data) : []
+        const snapshot = isRecord(log.new_data)
+            ? log.new_data
+            : isRecord(log.old_data)
+              ? log.old_data
+              : null
+
+        return (
+            <div className="space-y-3">
+                {diffs.length > 0 ? (
+                    <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-[var(--text-muted)]">
+                            {locale === 'th' ? 'ฟิลด์ที่มีการเปลี่ยนแปลง' : 'Changed fields'}
+                        </p>
+                        <div className="divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-white/[0.025] overflow-hidden">
+                            {diffs.map((diff) => (
+                                <div
+                                    key={diff.key}
+                                    className="p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs"
+                                >
+                                    <div className="sm:col-span-3 font-mono text-[11px] text-indigo-300 break-all">
+                                        {diff.key}
+                                    </div>
+                                    <div className="sm:col-span-4 text-red-300/85 break-words">
+                                        <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
+                                            {locale === 'th' ? 'เดิม' : 'Before'}
+                                        </span>
+                                        {formatFieldValue(diff.before, locale)}
+                                    </div>
+                                    <div className="sm:col-span-5 text-emerald-300 break-words">
+                                        <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
+                                            {locale === 'th' ? 'ใหม่' : 'After'}
+                                        </span>
+                                        {formatFieldValue(diff.after, locale)}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                ) : snapshot ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {Object.entries(snapshot)
+                            .filter(([k]) => k !== 'updated_at' && k !== 'created_at')
+                            .slice(0, 8)
+                            .map(([key, value]) => (
+                                <div
+                                    key={key}
+                                    className="p-2.5 rounded-xl bg-white/[0.025] border border-white/10 text-xs"
+                                >
+                                    <p className="font-mono text-[10px] text-indigo-300">{key}</p>
+                                    <p className="text-slate-200 mt-0.5 break-words">
+                                        {formatFieldValue(value, locale)}
+                                    </p>
+                                </div>
+                            ))}
+                    </div>
+                ) : null}
+
+                <details className="text-[11px]">
+                    <summary className="cursor-pointer text-[var(--text-muted)] hover:text-slate-200 transition-colors select-none">
+                        {locale === 'th' ? 'ดูข้อมูลดิบ (JSON)' : 'View raw JSON'}
+                    </summary>
+                    <pre className="mt-2 p-3 rounded-xl bg-black/50 border border-white/10 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-300">
+                        {JSON.stringify({ before: log.old_data, after: log.new_data }, null, 2)}
+                    </pre>
+                </details>
+            </div>
+        )
+    }
 
     if (loading) {
         return (
@@ -293,62 +677,92 @@ export default function AuditLog() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-white/[0.04] border-b border-white/10 text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-bold">
-                                <th className="px-4 py-3">{locale === 'th' ? 'วัน-เวลา' : 'Time'}</th>
-                                <th className="px-4 py-3">{locale === 'th' ? 'ผู้ใช้' : 'User'}</th>
-                                <th className="px-4 py-3">{locale === 'th' ? 'การกระทำ' : 'Action'}</th>
-                                <th className="px-4 py-3">{locale === 'th' ? 'ตาราง' : 'Table'}</th>
-                                <th className="px-4 py-3">{locale === 'th' ? 'ข้อมูล' : 'Data'}</th>
+                                <th className="px-4 py-3 whitespace-nowrap">
+                                    {locale === 'th' ? 'วัน-เวลา' : 'Time'}
+                                </th>
+                                <th className="px-4 py-3 whitespace-nowrap">
+                                    {locale === 'th' ? 'ผู้ใช้' : 'Actor'}
+                                </th>
+                                <th className="px-4 py-3 whitespace-nowrap">
+                                    {locale === 'th' ? 'การกระทำ' : 'Action'}
+                                </th>
+                                <th className="px-4 py-3 whitespace-nowrap">
+                                    {locale === 'th' ? 'หมวดหมู่' : 'Category'}
+                                </th>
+                                <th className="px-4 py-3">
+                                    {locale === 'th' ? 'สรุปรายการ' : 'Summary'}
+                                </th>
+                                <th className="px-4 py-3 whitespace-nowrap text-right">
+                                    {locale === 'th' ? 'รายละเอียด' : 'Details'}
+                                </th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/[0.06]">
                             {logs.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-4 py-10 text-center text-[var(--text-muted)] text-xs">
+                                    <td colSpan={6} className="px-4 py-10 text-center text-[var(--text-muted)] text-xs">
                                         {locale === 'th' ? 'ยังไม่มีประวัติ' : 'No activity logs.'}
                                     </td>
                                 </tr>
                             ) : (
-                                logs.map((log) => (
-                                    <tr key={log.id} className="hover:bg-white/[0.03] transition-colors">
-                                        <td className="px-4 py-3 whitespace-nowrap text-xs font-mono text-slate-300 tabular-nums">
-                                            {new Date(log.created_at).toLocaleString(locale === 'th' ? 'th-TH' : 'en-US')}
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-200">
-                                            {log.user_email}
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            <span
-                                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getActionColor(
-                                                    log.action
-                                                )}`}
-                                            >
-                                                {log.action}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--text-secondary)] font-semibold">
-                                            {formatTableName(log.table_name)}
-                                        </td>
-                                        <td className="px-4 py-3 text-xs">
-                                            <details className="cursor-pointer group">
-                                                <summary className="text-[var(--accent-tertiary)] hover:text-white transition-colors font-medium">
-                                                    {locale === 'th' ? 'ดูข้อมูล' : 'Inspect'}
-                                                </summary>
-                                                <div className="mt-2 p-2.5 rounded-xl bg-black/45 border border-white/10 overflow-x-auto max-w-md">
-                                                    <pre className="text-[11px] leading-relaxed font-mono text-slate-300">
-                                                        {JSON.stringify(
-                                                            {
-                                                                before: log.old_data,
-                                                                after: log.new_data,
-                                                            },
-                                                            null,
-                                                            2
-                                                        )}
-                                                    </pre>
-                                                </div>
-                                            </details>
-                                        </td>
-                                    </tr>
-                                ))
+                                logs.map((log) => {
+                                    const isExpanded = expandedId === log.id
+                                    return (
+                                        <Fragment key={log.id}>
+                                            <tr className="hover:bg-white/[0.03] transition-colors">
+                                                <td className="px-4 py-3 whitespace-nowrap text-xs font-mono text-slate-300 tabular-nums">
+                                                    {new Date(log.created_at).toLocaleString(
+                                                        locale === 'th' ? 'th-TH' : 'en-US'
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-200">
+                                                    {formatActorLabel(log.user_email, locale)}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap">
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getActionColor(
+                                                            log.action
+                                                        )}`}
+                                                    >
+                                                        {formatActionLabel(log.action, locale)}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-xs text-[var(--text-secondary)] font-semibold">
+                                                    {formatTableLabel(log.table_name, locale)}
+                                                </td>
+                                                <td className="px-4 py-3 text-xs text-slate-200 min-w-[200px]">
+                                                    {buildRowSummary(log, locale)}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-right text-xs">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setExpandedId(isExpanded ? null : log.id)
+                                                        }
+                                                        aria-expanded={isExpanded}
+                                                        className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/12 border border-white/10 text-[var(--accent-tertiary)] hover:text-white font-semibold transition-colors cursor-pointer"
+                                                    >
+                                                        {isExpanded
+                                                            ? locale === 'th'
+                                                                ? 'ซ่อน'
+                                                                : 'Hide'
+                                                            : locale === 'th'
+                                                              ? 'ดูรายละเอียด'
+                                                              : 'Details'}
+                                                    </button>
+                                                </td>
+                                            </tr>
+
+                                            {isExpanded && (
+                                                <tr className="bg-black/30">
+                                                    <td colSpan={6} className="px-4 py-4">
+                                                        {renderDetailPanel(log)}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </Fragment>
+                                    )
+                                })
                             )}
                         </tbody>
                     </table>
